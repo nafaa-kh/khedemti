@@ -175,4 +175,58 @@ object CostCalculator {
             tasksPostponed = tasksPostponed
         )
     }
+
+    fun computeWorkProgress(tasks: List<WorkTaskEntity>): WorkProgressSummary {
+        val activeTasks = tasks.filter { it.status != TaskStatus.CANCELLED }
+        val completed = activeTasks.count { it.status == TaskStatus.COMPLETED }
+        val inProgress = activeTasks.count { it.status == TaskStatus.IN_PROGRESS }
+        val planned = activeTasks.count { it.status == TaskStatus.PLANNED || it.status == TaskStatus.POSTPONED }
+        val total = activeTasks.size
+        val fraction = if (total > 0) completed.toFloat() / total.toFloat() else 0f
+        val percent = if (total > 0) ((completed * 100.0) / total).roundToLong().toInt() else 0
+        return WorkProgressSummary(
+            completed = completed,
+            inProgress = inProgress,
+            planned = planned,
+            total = total,
+            progressFraction = fraction,
+            progressPercent = percent
+        )
+    }
+
+    fun findCurrentTask(tasks: List<WorkTaskEntity>, todayEpochDay: Long): WorkTaskEntity? {
+        val inProgressTasks = tasks
+            .filter { it.status == TaskStatus.IN_PROGRESS }
+            .sortedWith(compareBy<WorkTaskEntity> { it.scheduledEpochDay != todayEpochDay }.thenBy { it.scheduledEpochDay }.thenBy { it.startHour })
+        return inProgressTasks.firstOrNull()
+    }
+
+    fun findNextScheduledTask(
+        tasks: List<WorkTaskEntity>,
+        todayEpochDay: Long,
+        currentHour: Int
+    ): WorkTaskEntity? {
+        val upcoming = tasks
+            .filter { it.status == TaskStatus.PLANNED || it.status == TaskStatus.POSTPONED }
+            .filter {
+                it.scheduledEpochDay > todayEpochDay ||
+                    (it.scheduledEpochDay == todayEpochDay && it.startHour >= currentHour)
+            }
+            .sortedWith(compareBy<WorkTaskEntity> { it.scheduledEpochDay }.thenBy { it.startHour })
+        if (upcoming.isNotEmpty()) return upcoming.first()
+
+        // Fallback: any planned task today (even earlier hour) if nothing later is scheduled
+        return tasks
+            .filter { (it.status == TaskStatus.PLANNED || it.status == TaskStatus.POSTPONED) && it.scheduledEpochDay == todayEpochDay }
+            .minByOrNull { it.startHour }
+    }
 }
+
+data class WorkProgressSummary(
+    val completed: Int,
+    val inProgress: Int,
+    val planned: Int,
+    val total: Int,
+    val progressFraction: Float,
+    val progressPercent: Int
+)

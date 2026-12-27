@@ -115,4 +115,32 @@ class CostCalculatorTest {
         assertEquals(1, report.tasksInProgress)
         assertEquals(1, report.tasksPlanned)
     }
+
+    @Test
+    fun workProgress_andClientSelectors_returnAccurateCurrentAndNextClient() {
+        val today = 20_000L
+        val tasks = listOf(
+            WorkTaskEntity(id = 1, title = "Done job", customerNameSnapshot = "Client A", scheduledEpochDay = today - 1, startHour = 9, status = TaskStatus.COMPLETED),
+            WorkTaskEntity(id = 2, title = "Painting", customerNameSnapshot = "Mme Khelifi", scheduledEpochDay = today, startHour = 9, status = TaskStatus.IN_PROGRESS),
+            WorkTaskEntity(id = 3, title = "Visit", customerNameSnapshot = "Café Le Jasmin", scheduledEpochDay = today, startHour = 15, status = TaskStatus.PLANNED),
+            WorkTaskEntity(id = 4, title = "Placo", customerNameSnapshot = "M. Mansouri", scheduledEpochDay = today + 1, startHour = 8, status = TaskStatus.PLANNED),
+            WorkTaskEntity(id = 5, title = "Cancelled", customerNameSnapshot = "Client X", scheduledEpochDay = today, startHour = 12, status = TaskStatus.CANCELLED)
+        )
+
+        val progress = CostCalculator.computeWorkProgress(tasks)
+        assertEquals(1, progress.completed)
+        assertEquals(1, progress.inProgress)
+        assertEquals(2, progress.planned)
+        assertEquals(4, progress.total) // excludes CANCELLED
+        assertEquals(25, progress.progressPercent)
+
+        val current = CostCalculator.findCurrentTask(tasks, today)
+        assertEquals("Mme Khelifi", current?.customerNameSnapshot)
+
+        val nextAtNoon = CostCalculator.findNextScheduledTask(tasks, today, currentHour = 12)
+        assertEquals("Café Le Jasmin", nextAtNoon?.customerNameSnapshot)
+
+        val nextAtEvening = CostCalculator.findNextScheduledTask(tasks, today, currentHour = 18)
+        assertEquals("M. Mansouri", nextAtEvening?.customerNameSnapshot)
+    }
 }

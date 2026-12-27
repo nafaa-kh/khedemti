@@ -286,6 +286,12 @@ interface AppStrings {
     val passwordTooShort: String
     val recoveryFailed: String
     val passwordUpdated: String
+    // Dashboard work progress & active/next client
+    val workProgress: String
+    val currentClient: String
+    val nextClient: String
+    val noActiveClient: String
+    val noUpcomingClient: String
 }
 
 object StringsFr : AppStrings {
@@ -294,7 +300,7 @@ object StringsFr : AppStrings {
     override val tagline = "Gestion des chantiers & services"
     override val navDashboard = "Accueil"
     override val navCalendar = "Planning"
-    override val navBilling = "Devis & Fact."
+    override val navBilling = "Devis/Fac."
     override val navCatalog = "Répertoire"
     override val navReports = "Rapports"
     override val save = "Enregistrer"
@@ -554,6 +560,11 @@ object StringsFr : AppStrings {
     override val passwordTooShort = "Le mot de passe doit contenir au moins 4 caractères"
     override val recoveryFailed = "Réponses ou clé de récupération incorrectes"
     override val passwordUpdated = "Mot de passe mis à jour avec succès"
+    override val workProgress = "Avancement des travaux"
+    override val currentClient = "Client en cours"
+    override val nextClient = "Prochain client"
+    override val noActiveClient = "Aucun en cours"
+    override val noUpcomingClient = "Aucun planifié"
 }
 
 object StringsAr : AppStrings {
@@ -822,6 +833,11 @@ object StringsAr : AppStrings {
     override val passwordTooShort = "يجب أن تحتوي كلمة المرور على 4 أحرف على الأقل"
     override val recoveryFailed = "إجابات الأمان أو مفتاح الاسترداد غير صحيح"
     override val passwordUpdated = "تم تحديث كلمة المرور بنجاح"
+    override val workProgress = "تقدم الأشغال"
+    override val currentClient = "الزبون الحالي"
+    override val nextClient = "الزبون القادم"
+    override val noActiveClient = "لا يوجد حالياً"
+    override val noUpcomingClient = "لا يوجد مبرمج"
 }
 
 object StringsEn : AppStrings {
@@ -1090,6 +1106,11 @@ object StringsEn : AppStrings {
     override val passwordTooShort = "Password must be at least 4 characters"
     override val recoveryFailed = "Incorrect security answers or recovery key"
     override val passwordUpdated = "Password updated successfully"
+    override val workProgress = "Work Progress"
+    override val currentClient = "Current Client"
+    override val nextClient = "Next Client"
+    override val noActiveClient = "None in progress"
+    override val noUpcomingClient = "None scheduled"
 }
 
 fun stringsForLanguage(language: AppLanguage): AppStrings = when (language) {
