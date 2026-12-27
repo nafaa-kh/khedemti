@@ -88,6 +88,7 @@ abstract class KhedemtiDatabase : RoomDatabase() {
                     KhedemtiDatabase::class.java,
                     "khedemti.db"
                 )
+                    .setJournalMode(JournalMode.TRUNCATE)
                     .addMigrations(MIGRATION_1_2)
                     .fallbackToDestructiveMigration()
                     .build()

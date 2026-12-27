@@ -2,6 +2,13 @@ package com.khedemti.app
 
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.khedemti.app.backup.BackupManager
@@ -13,9 +20,9 @@ import com.khedemti.app.security.LoginResult
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
@@ -23,13 +30,15 @@ import org.robolectric.annotation.Config
 @Config(sdk = [34])
 class AppLaunchAndMigrationTest {
 
+    @get:Rule
+    val composeRule = createAndroidComposeRule<MainActivity>()
+
     @Test
     fun migration1To2_upgradesRealV1DatabaseWithoutCrashing(): Unit = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val dbName = "test_khedemti_mig.db"
         context.deleteDatabase(dbName)
 
-        // Create an exact v1 SQLite database before opening with Room v2
         val dbFile = context.getDatabasePath(dbName)
         dbFile.parentFile?.mkdirs()
         val sqlite = SQLiteDatabase.openOrCreateDatabase(dbFile, null)
@@ -76,11 +85,48 @@ class AppLaunchAndMigrationTest {
     }
 
     @Test
-    fun mainActivity_launchesAndSeedsAndRunsBackupAndAuth(): Unit = runBlocking {
-        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
-        val activity = controller.get()
+    fun mainActivity_navigatesAllTabsAndLanguagesAndBackupAndAuth(): Unit = runBlocking {
+        val activity = composeRule.activity
         val app = activity.application as KhedemtiApp
         DemoDataSeeder.seedIfEmpty(app.database)
+        composeRule.waitUntil(5_000) {
+            composeRule.onAllNodesWithText("Avancement des travaux").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithText("Avancement des travaux").assertIsDisplayed()
+        composeRule.onNodeWithText("Client en cours").assertIsDisplayed()
+        composeRule.onNodeWithText("Prochain client").assertIsDisplayed()
+
+        // Navigate through all 5 bottom navigation tabs
+        composeRule.onNodeWithText("Planning").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Devis/Fac.").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Répertoire").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Rapports").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Accueil").performClick()
+        composeRule.waitForIdle()
+
+        // Cycle languages FR -> AR (RTL) -> EN -> FR
+        composeRule.onNodeWithText("FR").performClick()
+        composeRule.waitUntil(5_000) {
+            composeRule.onAllNodesWithText("تقدم الأشغال").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithText("ع").performClick()
+        composeRule.waitUntil(5_000) {
+            composeRule.onAllNodesWithText("Work Progress").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithText("EN").performClick()
+        composeRule.waitUntil(5_000) {
+            composeRule.onAllNodesWithText("Avancement des travaux").fetchSemanticsNodes().isNotEmpty()
+        }
+
+        // Open Backup & Security screen
+        composeRule.onNodeWithContentDescription("Sauvegarde & Sécurité").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Connexion & Sécurité").performClick()
+        composeRule.waitForIdle()
 
         val backupRes = BackupManager.createLocalBackup(activity, app.database)
         assertTrue(backupRes.isSuccess)
