@@ -54,6 +54,8 @@ fun CompanySettingsScreen(
     currentLanguage: AppLanguage,
     onSelectLanguage: (AppLanguage) -> Unit,
     onSaveCompany: (CompanyProfileEntity) -> Unit,
+    onOpenBackup: () -> Unit,
+    onOpenSecurity: () -> Unit,
     onLoadDemoData: () -> Unit,
     onClearAllData: () -> Unit,
     onBack: () -> Unit
@@ -97,6 +99,37 @@ fun CompanySettingsScreen(
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
+            // Backup, Google Drive & Login Security card
+            item {
+                Card(
+                    shape = RoundedCornerShape(16.dp),
+                    colors = CardDefaults.cardColors(containerColor = KhedemtiColors.NavyContainer)
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Text(s.backupAndSecurity, style = MaterialTheme.typography.titleMedium, color = KhedemtiColors.Navy)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                            Button(
+                                onClick = onOpenBackup,
+                                colors = ButtonDefaults.buttonColors(containerColor = KhedemtiColors.Navy),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text(s.tabBackup)
+                            }
+                            Button(
+                                onClick = onOpenSecurity,
+                                colors = ButtonDefaults.buttonColors(containerColor = KhedemtiColors.Amber),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text(s.tabSecurity)
+                            }
+                        }
+                    }
+                }
+            }
+
             // Language selector card
             item {
                 Card(

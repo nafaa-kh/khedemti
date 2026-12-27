@@ -65,6 +65,26 @@ object LineItemType {
     val all = listOf(MATERIAL, LABOR, SERVICE, EXPENSE)
 }
 
+object ProductType {
+    const val UNIT = "UNIT"          // Pièce / Unité (ex: Mitigeur, Robinet)
+    const val AREA = "AREA"          // Surface m² (ex: Aire Placo, Murs à peindre, Carrelage)
+    const val LENGTH = "LENGTH"      // Longueur m / ml (ex: Installation plomberie, Tuyauterie, Corniche)
+    const val VOLUME = "VOLUME"      // Volume L / m³ (ex: Peinture, Béton)
+    const val WEIGHT = "WEIGHT"      // Poids kg / sac (ex: Enduit, Ciment, Plâtre)
+    const val PACKAGE = "PACKAGE"    // Forfait / Ensemble
+
+    val all = listOf(UNIT, AREA, LENGTH, VOLUME, WEIGHT, PACKAGE)
+
+    fun defaultUnit(type: String): String = when (type) {
+        AREA -> "m²"
+        LENGTH -> "m"
+        VOLUME -> "L"
+        WEIGHT -> "kg"
+        PACKAGE -> "forfait"
+        else -> "pcs"
+    }
+}
+
 @Entity(tableName = "company_profile")
 data class CompanyProfileEntity(
     @PrimaryKey val id: Int = 1,
@@ -126,6 +146,7 @@ data class ProductEntity(
     val name: String,
     val sku: String = "",
     val category: String = "Matériaux",
+    val productType: String = ProductType.UNIT,
     val unit: String = "pcs",
     val vendorId: Long? = null,
     val purchasePrice: Double = 0.0,
@@ -160,6 +181,7 @@ data class ProductPurchaseEntity(
     val jobRef: String = "",
     val itemName: String,
     val category: String = "Matériaux",
+    val productType: String = ProductType.UNIT,
     val unit: String = "pcs",
     val quantity: Double = 1.0,
     val unitCost: Double = 0.0,
@@ -228,8 +250,11 @@ data class DevisItemEntity(
     val devisId: Long = 0,
     val productId: Long? = null,
     val itemType: String = LineItemType.MATERIAL,
+    val productType: String = ProductType.UNIT,
     val description: String,
     val unit: String = "pcs",
+    val dimensionLength: Double? = null,
+    val dimensionWidth: Double? = null,
     val quantity: Double = 1.0,
     val costUnitPrice: Double = 0.0,
     val unitPrice: Double = 0.0,
@@ -301,8 +326,11 @@ data class InvoiceItemEntity(
     val invoiceId: Long = 0,
     val productId: Long? = null,
     val itemType: String = LineItemType.MATERIAL,
+    val productType: String = ProductType.UNIT,
     val description: String,
     val unit: String = "pcs",
+    val dimensionLength: Double? = null,
+    val dimensionWidth: Double? = null,
     val quantity: Double = 1.0,
     val costUnitPrice: Double = 0.0,
     val unitPrice: Double = 0.0,

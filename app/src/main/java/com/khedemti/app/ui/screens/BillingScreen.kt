@@ -695,7 +695,12 @@ private fun QuoteOrInvoiceBuilderDialog(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
-                                Text(item.description, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
+                                val dimSuffix = if (item.dimensionLength != null && item.dimensionWidth != null) {
+                                    " (${Formatters.number(item.dimensionLength)}m × ${Formatters.number(item.dimensionWidth)}m)"
+                                } else {
+                                    ""
+                                }
+                                Text("${item.description}$dimSuffix", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
                                 Text(
                                     "${Formatters.number(item.quantity)} ${item.unit} × ${Formatters.money(item.unitPrice, currency)} = ${Formatters.money(item.quantity * item.unitPrice, currency)}",
                                     style = MaterialTheme.typography.labelSmall,
@@ -820,8 +825,11 @@ private fun QuoteOrInvoiceBuilderDialog(
                                 InvoiceItemEntity(
                                     productId = it.productId,
                                     itemType = it.itemType,
+                                    productType = it.productType,
                                     description = it.description,
                                     unit = it.unit,
+                                    dimensionLength = it.dimensionLength,
+                                    dimensionWidth = it.dimensionWidth,
                                     quantity = it.quantity,
                                     costUnitPrice = it.costUnitPrice,
                                     unitPrice = it.unitPrice
@@ -901,57 +909,150 @@ private fun AddProductLineDialog(
     val s = LocalAppStrings.current
     var selected by remember { mutableStateOf(products.firstOrNull()) }
     var quantity by remember { mutableStateOf("1") }
+    var lengthStr by remember { mutableStateOf("") }
+    var widthStr by remember { mutableStateOf("") }
     var customPrice by remember { mutableStateOf(products.firstOrNull()?.sellingPrice?.toString() ?: "0") }
+
+    val selectedType = selected?.productType ?: com.khedemti.app.data.entity.ProductType.UNIT
+    val isArea = selectedType == com.khedemti.app.data.entity.ProductType.AREA
+    val isLength = selectedType == com.khedemti.app.data.entity.ProductType.LENGTH
+    val lenVal = lengthStr.toDoubleOrNull()
+    val widVal = widthStr.toDoubleOrNull()
+    val computedQty = if (isArea && lenVal != null && widVal != null && lenVal > 0 && widVal > 0) {
+        CostCalculator.roundCurrency(lenVal * widVal)
+    } else {
+        quantity.toDoubleOrNull() ?: 1.0
+    }
 
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(s.addProductLine) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 SimpleDropdownSelector(
                     label = s.tabProducts,
                     options = products,
                     selectedOption = selected,
-                    optionLabel = { "${it.name} (${Formatters.money(it.sellingPrice, currency)})" },
+                    optionLabel = { "${it.name} (${Formatters.money(it.sellingPrice, currency)}/${it.unit})" },
                     onSelect = {
                         selected = it
                         customPrice = it.sellingPrice.toString()
+                        lengthStr = ""
+                        widthStr = ""
                     }
                 )
+                selected?.let { prod ->
+                    val (bg, fg) = com.khedemti.app.ui.components.productTypeColors(prod.productType)
+                    StatusPill(
+                        text = com.khedemti.app.ui.components.productTypeLabel(prod.productType, s),
+                        containerColor = bg,
+                        contentColor = fg
+                    )
+                }
+                if (isArea) {
+                    Text(s.useDimensionsHelper, style = MaterialTheme.typography.labelSmall, color = KhedemtiColors.Navy)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(
+                            value = lengthStr,
+                            onValueChange = {
+                                lengthStr = it
+                                val l = it.toDoubleOrNull()
+                                val w = widthStr.toDoubleOrNull()
+                                if (l != null && w != null) {
+                                    quantity = CostCalculator.roundCurrency(l * w).toString()
+                                }
+                            },
+                            label = { Text(s.lengthMeters) },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                            modifier = Modifier.weight(1f)
+                        )
+                        OutlinedTextField(
+                            value = widthStr,
+                            onValueChange = {
+                                widthStr = it
+                                val l = lengthStr.toDoubleOrNull()
+                                val w = it.toDoubleOrNull()
+                                if (l != null && w != null) {
+                                    quantity = CostCalculator.roundCurrency(l * w).toString()
+                                }
+                            },
+                            label = { Text(s.widthMeters) },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(
                         value = quantity,
                         onValueChange = { quantity = it },
-                        label = { Text(s.quantity) },
+                        label = {
+                            Text(
+                                when {
+                                    isArea -> "${s.calculatedArea} (${selected?.unit ?: "m²"})"
+                                    isLength -> "${s.lengthMeters} (${selected?.unit ?: "m"})"
+                                    else -> "${s.quantity} (${selected?.unit ?: "pcs"})"
+                                }
+                            )
+                        },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         modifier = Modifier.weight(1f)
                     )
                     OutlinedTextField(
                         value = customPrice,
                         onValueChange = { customPrice = it },
-                        label = { Text(s.sellingPrice) },
+                        label = { Text("${s.sellingPrice}/${selected?.unit ?: "pcs"}") },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         modifier = Modifier.weight(1f)
                     )
+                }
+                val sellVal = customPrice.toDoubleOrNull() ?: (selected?.sellingPrice ?: 0.0)
+                Card(
+                    shape = RoundedCornerShape(10.dp),
+                    colors = CardDefaults.cardColors(containerColor = KhedemtiColors.NavyContainer)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(10.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            "${Formatters.number(computedQty)} ${selected?.unit ?: ""}",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = KhedemtiColors.Navy
+                        )
+                        Text(
+                            Formatters.money(computedQty * sellVal, currency),
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = KhedemtiColors.Navy
+                        )
+                    }
                 }
             }
         },
         confirmButton = {
             TextButton(onClick = {
                 val prod = selected ?: return@TextButton
-                val qty = quantity.toDoubleOrNull() ?: 1.0
                 val sell = customPrice.toDoubleOrNull() ?: prod.sellingPrice
                 onAdd(
                     DevisItemEntity(
                         productId = prod.id,
                         itemType = LineItemType.MATERIAL,
+                        productType = prod.productType,
                         description = prod.name,
                         unit = prod.unit,
-                        quantity = qty,
+                        dimensionLength = if (isArea) lenVal else if (isLength) computedQty else null,
+                        dimensionWidth = if (isArea) widVal else null,
+                        quantity = computedQty,
                         costUnitPrice = prod.purchasePrice,
                         unitPrice = sell,
-                        lineCost = qty * prod.purchasePrice,
-                        lineTotal = qty * sell
+                        lineCost = CostCalculator.roundCurrency(computedQty * prod.purchasePrice),
+                        lineTotal = CostCalculator.roundCurrency(computedQty * sell)
                     )
                 )
             }) { Text(s.add, fontWeight = FontWeight.Bold) }
@@ -967,22 +1068,77 @@ private fun AddCustomLineDialog(
 ) {
     val s = LocalAppStrings.current
     var desc by remember { mutableStateOf("") }
+    var productType by remember { mutableStateOf(com.khedemti.app.data.entity.ProductType.UNIT) }
     var unit by remember { mutableStateOf("pcs") }
+    var lengthStr by remember { mutableStateOf("") }
+    var widthStr by remember { mutableStateOf("") }
     var qty by remember { mutableStateOf("1") }
     var cost by remember { mutableStateOf("0") }
     var price by remember { mutableStateOf("0") }
+
+    val isArea = productType == com.khedemti.app.data.entity.ProductType.AREA
+    val isLength = productType == com.khedemti.app.data.entity.ProductType.LENGTH
 
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(s.addCustomLine) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 OutlinedTextField(value = desc, onValueChange = { desc = it }, label = { Text(s.description) }, modifier = Modifier.fillMaxWidth())
+                SimpleDropdownSelector(
+                    label = s.productType,
+                    options = com.khedemti.app.data.entity.ProductType.all,
+                    selectedOption = productType,
+                    optionLabel = { com.khedemti.app.ui.components.productTypeLabel(it, s) },
+                    onSelect = { newType ->
+                        productType = newType
+                        unit = com.khedemti.app.data.entity.ProductType.defaultUnit(newType)
+                    }
+                )
+                if (isArea) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(
+                            value = lengthStr,
+                            onValueChange = {
+                                lengthStr = it
+                                val l = it.toDoubleOrNull()
+                                val w = widthStr.toDoubleOrNull()
+                                if (l != null && w != null) qty = CostCalculator.roundCurrency(l * w).toString()
+                            },
+                            label = { Text(s.lengthMeters) },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                            modifier = Modifier.weight(1f)
+                        )
+                        OutlinedTextField(
+                            value = widthStr,
+                            onValueChange = {
+                                widthStr = it
+                                val l = lengthStr.toDoubleOrNull()
+                                val w = it.toDoubleOrNull()
+                                if (l != null && w != null) qty = CostCalculator.roundCurrency(l * w).toString()
+                            },
+                            label = { Text(s.widthMeters) },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(
                         value = qty,
                         onValueChange = { qty = it },
-                        label = { Text(s.quantity) },
+                        label = {
+                            Text(
+                                when {
+                                    isArea -> s.calculatedArea
+                                    isLength -> s.lengthMeters
+                                    else -> s.quantity
+                                }
+                            )
+                        },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         modifier = Modifier.weight(1f)
                     )
@@ -1015,13 +1171,16 @@ private fun AddCustomLineDialog(
                     onAdd(
                         DevisItemEntity(
                             itemType = LineItemType.SERVICE,
+                            productType = productType,
                             description = desc.trim(),
-                            unit = unit.trim().ifBlank { "pcs" },
+                            unit = unit.trim().ifBlank { com.khedemti.app.data.entity.ProductType.defaultUnit(productType) },
+                            dimensionLength = if (isArea) lengthStr.toDoubleOrNull() else if (isLength) q else null,
+                            dimensionWidth = if (isArea) widthStr.toDoubleOrNull() else null,
                             quantity = q,
                             costUnitPrice = c,
                             unitPrice = p,
-                            lineCost = q * c,
-                            lineTotal = q * p
+                            lineCost = CostCalculator.roundCurrency(q * c),
+                            lineTotal = CostCalculator.roundCurrency(q * p)
                         )
                     )
                 }

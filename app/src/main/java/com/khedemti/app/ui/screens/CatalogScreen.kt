@@ -157,7 +157,22 @@ fun CatalogScreen(
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
                                             Column(modifier = Modifier.weight(1f)) {
-                                                Text(prod.name, style = MaterialTheme.typography.titleSmall)
+                                                val (ptBg, ptFg) = com.khedemti.app.ui.components.productTypeColors(prod.productType)
+                                                Row(
+                                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                                    verticalAlignment = Alignment.CenterVertically
+                                                ) {
+                                                    Text(
+                                                        prod.name,
+                                                        style = MaterialTheme.typography.titleSmall,
+                                                        modifier = Modifier.weight(1f, fill = false)
+                                                    )
+                                                    StatusPill(
+                                                        text = com.khedemti.app.ui.components.productTypeShortLabel(prod.productType, s),
+                                                        containerColor = ptBg,
+                                                        contentColor = ptFg
+                                                    )
+                                                }
                                                 Text(
                                                     listOf(prod.category, prod.sku, vendorName)
                                                         .filterNotNull()
@@ -553,6 +568,7 @@ private fun ProductEditorDialog(
     var name by remember { mutableStateOf(initial?.name ?: "") }
     var sku by remember { mutableStateOf(initial?.sku ?: "") }
     var category by remember { mutableStateOf(initial?.category ?: "Plomberie") }
+    var productType by remember { mutableStateOf(initial?.productType ?: com.khedemti.app.data.entity.ProductType.UNIT) }
     var unit by remember { mutableStateOf(initial?.unit ?: "pcs") }
     var purchasePrice by remember { mutableStateOf(initial?.purchasePrice?.toString() ?: "") }
     var sellingPrice by remember { mutableStateOf(initial?.sellingPrice?.toString() ?: "") }
@@ -574,6 +590,16 @@ private fun ProductEditorDialog(
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text(s.productName) }, modifier = Modifier.fillMaxWidth())
+                SimpleDropdownSelector(
+                    label = s.productType,
+                    options = com.khedemti.app.data.entity.ProductType.all,
+                    selectedOption = productType,
+                    optionLabel = { com.khedemti.app.ui.components.productTypeLabel(it, s) },
+                    onSelect = { newType ->
+                        productType = newType
+                        unit = com.khedemti.app.data.entity.ProductType.defaultUnit(newType)
+                    }
+                )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(value = category, onValueChange = { category = it }, label = { Text(s.category) }, modifier = Modifier.weight(1f))
                     OutlinedTextField(value = unit, onValueChange = { unit = it }, label = { Text(s.unit) }, modifier = Modifier.weight(0.7f))
@@ -643,7 +669,8 @@ private fun ProductEditorDialog(
                                 name = name.trim(),
                                 sku = sku.trim(),
                                 category = category.trim().ifBlank { "Matériaux" },
-                                unit = unit.trim().ifBlank { "pcs" },
+                                productType = productType,
+                                unit = unit.trim().ifBlank { com.khedemti.app.data.entity.ProductType.defaultUnit(productType) },
                                 vendorId = selectedVendor?.id,
                                 purchasePrice = pCost,
                                 sellingPrice = pSell,

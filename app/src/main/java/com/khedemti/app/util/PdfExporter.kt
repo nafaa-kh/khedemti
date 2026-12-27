@@ -29,8 +29,11 @@ object PdfExporter {
         return runCatching {
             val d = devisWithItems.devis
             val lines = devisWithItems.items.map {
+                val dims = if (it.dimensionLength != null && it.dimensionWidth != null) {
+                    " (${Formatters.number(it.dimensionLength)}x${Formatters.number(it.dimensionWidth)}m)"
+                } else ""
                 PdfLine(
-                    description = it.description,
+                    description = "${it.description}$dims",
                     qtyUnit = "${Formatters.number(it.quantity)} ${it.unit}",
                     unitPrice = Formatters.money(it.unitPrice, company.currencySymbol),
                     total = Formatters.money(it.lineTotal, company.currencySymbol)
@@ -70,8 +73,11 @@ object PdfExporter {
         return runCatching {
             val inv = invoiceWithDetails.invoice
             val lines = invoiceWithDetails.items.map {
+                val dims = if (it.dimensionLength != null && it.dimensionWidth != null) {
+                    " (${Formatters.number(it.dimensionLength)}x${Formatters.number(it.dimensionWidth)}m)"
+                } else ""
                 PdfLine(
-                    description = it.description,
+                    description = "${it.description}$dims",
                     qtyUnit = "${Formatters.number(it.quantity)} ${it.unit}",
                     unitPrice = Formatters.money(it.unitPrice, company.currencySymbol),
                     total = Formatters.money(it.lineTotal, company.currencySymbol)

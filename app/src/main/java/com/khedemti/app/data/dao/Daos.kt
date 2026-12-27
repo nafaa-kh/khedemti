@@ -39,11 +39,17 @@ interface VendorDao {
     @Query("SELECT * FROM vendors ORDER BY name ASC")
     fun observeAll(): Flow<List<VendorEntity>>
 
+    @Query("SELECT * FROM vendors ORDER BY id ASC")
+    suspend fun getAll(): List<VendorEntity>
+
     @Query("SELECT * FROM vendors WHERE id = :id")
     suspend fun getById(id: Long): VendorEntity?
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(vendor: VendorEntity): Long
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAll(vendors: List<VendorEntity>)
 
     @Update
     suspend fun update(vendor: VendorEntity)
@@ -60,11 +66,17 @@ interface CustomerDao {
     @Query("SELECT * FROM customers ORDER BY name ASC")
     fun observeAll(): Flow<List<CustomerEntity>>
 
+    @Query("SELECT * FROM customers ORDER BY id ASC")
+    suspend fun getAll(): List<CustomerEntity>
+
     @Query("SELECT * FROM customers WHERE id = :id")
     suspend fun getById(id: Long): CustomerEntity?
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(customer: CustomerEntity): Long
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAll(customers: List<CustomerEntity>)
 
     @Update
     suspend fun update(customer: CustomerEntity)
@@ -81,11 +93,17 @@ interface ProductDao {
     @Query("SELECT * FROM products ORDER BY name ASC")
     fun observeAll(): Flow<List<ProductEntity>>
 
+    @Query("SELECT * FROM products ORDER BY id ASC")
+    suspend fun getAll(): List<ProductEntity>
+
     @Query("SELECT * FROM products WHERE id = :id")
     suspend fun getById(id: Long): ProductEntity?
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(product: ProductEntity): Long
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAll(products: List<ProductEntity>)
 
     @Update
     suspend fun update(product: ProductEntity)
@@ -102,8 +120,14 @@ interface ProductPurchaseDao {
     @Query("SELECT * FROM product_purchases ORDER BY purchaseDate DESC, id DESC")
     fun observeAll(): Flow<List<ProductPurchaseEntity>>
 
+    @Query("SELECT * FROM product_purchases ORDER BY id ASC")
+    suspend fun getAll(): List<ProductPurchaseEntity>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(purchase: ProductPurchaseEntity): Long
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAll(purchases: List<ProductPurchaseEntity>)
 
     @Update
     suspend fun update(purchase: ProductPurchaseEntity)
@@ -121,6 +145,12 @@ interface DevisDao {
     @Query("SELECT * FROM devis ORDER BY createdAt DESC, id DESC")
     fun observeAllWithItems(): Flow<List<DevisWithItems>>
 
+    @Query("SELECT * FROM devis ORDER BY id ASC")
+    suspend fun getAllDevis(): List<DevisEntity>
+
+    @Query("SELECT * FROM devis_items ORDER BY id ASC")
+    suspend fun getAllDevisItems(): List<DevisItemEntity>
+
     @Transaction
     @Query("SELECT * FROM devis WHERE id = :id")
     suspend fun getWithItems(id: Long): DevisWithItems?
@@ -130,6 +160,9 @@ interface DevisDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertDevis(devis: DevisEntity): Long
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAllDevis(list: List<DevisEntity>)
 
     @Update
     suspend fun updateDevis(devis: DevisEntity)
@@ -153,6 +186,12 @@ interface InvoiceDao {
     @Query("SELECT * FROM invoices ORDER BY issueDate DESC, id DESC")
     fun observeAllWithDetails(): Flow<List<InvoiceWithDetails>>
 
+    @Query("SELECT * FROM invoices ORDER BY id ASC")
+    suspend fun getAllInvoices(): List<InvoiceEntity>
+
+    @Query("SELECT * FROM invoice_items ORDER BY id ASC")
+    suspend fun getAllInvoiceItems(): List<InvoiceItemEntity>
+
     @Transaction
     @Query("SELECT * FROM invoices WHERE id = :id")
     suspend fun getWithDetails(id: Long): InvoiceWithDetails?
@@ -165,6 +204,9 @@ interface InvoiceDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertInvoice(invoice: InvoiceEntity): Long
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAllInvoices(list: List<InvoiceEntity>)
 
     @Update
     suspend fun updateInvoice(invoice: InvoiceEntity)
@@ -187,6 +229,9 @@ interface PaymentDao {
     @Query("SELECT * FROM payments ORDER BY paymentDate DESC, id DESC")
     fun observeAll(): Flow<List<PaymentEntity>>
 
+    @Query("SELECT * FROM payments ORDER BY id ASC")
+    suspend fun getAll(): List<PaymentEntity>
+
     @Query("SELECT * FROM payments WHERE invoiceId = :invoiceId ORDER BY paymentDate DESC")
     suspend fun getByInvoiceId(invoiceId: Long): List<PaymentEntity>
 
@@ -195,6 +240,9 @@ interface PaymentDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(payment: PaymentEntity): Long
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAll(payments: List<PaymentEntity>)
 
     @Delete
     suspend fun delete(payment: PaymentEntity)
@@ -208,11 +256,17 @@ interface WorkTaskDao {
     @Query("SELECT * FROM work_tasks ORDER BY scheduledEpochDay ASC, startHour ASC")
     fun observeAll(): Flow<List<WorkTaskEntity>>
 
+    @Query("SELECT * FROM work_tasks ORDER BY id ASC")
+    suspend fun getAll(): List<WorkTaskEntity>
+
     @Query("SELECT * FROM work_tasks WHERE scheduledEpochDay BETWEEN :startEpochDay AND :endEpochDay ORDER BY scheduledEpochDay ASC, startHour ASC")
     fun observeWeek(startEpochDay: Long, endEpochDay: Long): Flow<List<WorkTaskEntity>>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(task: WorkTaskEntity): Long
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAll(tasks: List<WorkTaskEntity>)
 
     @Update
     suspend fun update(task: WorkTaskEntity)

@@ -310,3 +310,24 @@ fun priorityLabel(priority: String, s: AppStrings): String = when (priority) {
     TaskPriority.URGENT -> s.priorityUrgent
     else -> s.priorityMedium
 }
+
+fun productTypeLabel(type: String, s: AppStrings): String = when (type) {
+    com.khedemti.app.data.entity.ProductType.AREA -> s.typeArea
+    com.khedemti.app.data.entity.ProductType.LENGTH -> s.typeLength
+    com.khedemti.app.data.entity.ProductType.VOLUME -> s.typeVolume
+    com.khedemti.app.data.entity.ProductType.WEIGHT -> s.typeWeight
+    com.khedemti.app.data.entity.ProductType.PACKAGE -> s.typePackage
+    else -> s.typeUnit
+}
+
+fun productTypeShortLabel(type: String, s: AppStrings): String =
+    productTypeLabel(type, s).substringBefore(" (").substringBefore(" —")
+
+fun productTypeColors(type: String): Pair<Color, Color> = when (type) {
+    com.khedemti.app.data.entity.ProductType.AREA -> KhedemtiColors.IndigoContainer to KhedemtiColors.Indigo
+    com.khedemti.app.data.entity.ProductType.LENGTH -> KhedemtiColors.AmberContainer to KhedemtiColors.Amber
+    com.khedemti.app.data.entity.ProductType.VOLUME -> KhedemtiColors.NavyContainer to KhedemtiColors.Navy
+    com.khedemti.app.data.entity.ProductType.WEIGHT -> KhedemtiColors.EmeraldContainer to KhedemtiColors.Emerald
+    com.khedemti.app.data.entity.ProductType.PACKAGE -> Color(0xFFF3E8FF) to Color(0xFF7C3AED)
+    else -> Color(0xFFE2E8F0) to KhedemtiColors.TextSecondary
+}

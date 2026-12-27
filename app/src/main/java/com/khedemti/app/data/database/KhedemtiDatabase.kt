@@ -31,6 +31,9 @@ import com.khedemti.app.data.entity.TaskStatus
 import com.khedemti.app.data.entity.VendorEntity
 import com.khedemti.app.data.entity.WorkTaskEntity
 import com.khedemti.app.domain.CostCalculator
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
+import com.khedemti.app.data.entity.ProductType
 import java.time.LocalDate
 
 @Database(
@@ -47,7 +50,7 @@ import java.time.LocalDate
         PaymentEntity::class,
         WorkTaskEntity::class
     ],
-    version = 1,
+    version = 2,
     exportSchema = false
 )
 abstract class KhedemtiDatabase : RoomDatabase() {
@@ -65,13 +68,30 @@ abstract class KhedemtiDatabase : RoomDatabase() {
         @Volatile
         private var INSTANCE: KhedemtiDatabase? = null
 
+        val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE products ADD COLUMN productType TEXT NOT NULL DEFAULT 'UNIT'")
+                db.execSQL("ALTER TABLE product_purchases ADD COLUMN productType TEXT NOT NULL DEFAULT 'UNIT'")
+                db.execSQL("ALTER TABLE devis_items ADD COLUMN productType TEXT NOT NULL DEFAULT 'UNIT'")
+                db.execSQL("ALTER TABLE devis_items ADD COLUMN dimensionLength REAL")
+                db.execSQL("ALTER TABLE devis_items ADD COLUMN dimensionWidth REAL")
+                db.execSQL("ALTER TABLE invoice_items ADD COLUMN productType TEXT NOT NULL DEFAULT 'UNIT'")
+                db.execSQL("ALTER TABLE invoice_items ADD COLUMN dimensionLength REAL")
+                db.execSQL("ALTER TABLE invoice_items ADD COLUMN dimensionWidth REAL")
+            }
+        }
+
         fun getInstance(context: Context): KhedemtiDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
                     context.applicationContext,
                     KhedemtiDatabase::class.java,
                     "khedemti.db"
-                ).build().also { INSTANCE = it }
+                )
+                    .addMigrations(MIGRATION_1_2)
+                    .fallbackToDestructiveMigration()
+                    .build()
+                    .also { INSTANCE = it }
             }
         }
     }
@@ -171,9 +191,10 @@ object DemoDataSeeder {
 
         val p1 = db.productDao().insert(
             ProductEntity(
-                name = "Tube Multicouche Ø16 (Rouleau 50m)",
+                name = "Installation Plomberie Multicouche Ø16",
                 sku = "PLB-MC16",
                 category = "Plomberie",
+                productType = ProductType.LENGTH,
                 unit = "m",
                 vendorId = v1,
                 purchasePrice = 160.0,
@@ -186,6 +207,7 @@ object DemoDataSeeder {
                 name = "Mitigeur Douche Chromé Pro",
                 sku = "PLB-MIT01",
                 category = "Plomberie",
+                productType = ProductType.UNIT,
                 unit = "pcs",
                 vendorId = v1,
                 purchasePrice = 6500.0,
@@ -195,26 +217,28 @@ object DemoDataSeeder {
         )
         val p3 = db.productDao().insert(
             ProductEntity(
-                name = "Peinture Satinée Lavable 15L Blanc",
-                sku = "PNT-SAT15",
+                name = "Peinture Murale Satinée (Aire murs)",
+                sku = "PNT-MUR-M2",
                 category = "Peinture",
-                unit = "pot",
+                productType = ProductType.AREA,
+                unit = "m²",
                 vendorId = v2,
-                purchasePrice = 7800.0,
-                sellingPrice = 10500.0,
-                stockQuantity = 6.0
+                purchasePrice = 420.0,
+                sellingPrice = 750.0,
+                stockQuantity = 120.0
             )
         )
         val p4 = db.productDao().insert(
             ProductEntity(
-                name = "Enduit Décoratif Stucco 5kg",
-                sku = "DEC-STU05",
+                name = "Installation Placo BA13 (Aire plafond/cloison)",
+                sku = "PLC-BA13-M2",
                 category = "Décoration",
-                unit = "pot",
+                productType = ProductType.AREA,
+                unit = "m²",
                 vendorId = v2,
-                purchasePrice = 4200.0,
-                sellingPrice = 6000.0,
-                stockQuantity = 5.0
+                purchasePrice = 950.0,
+                sellingPrice = 1650.0,
+                stockQuantity = 60.0
             )
         )
         val p5 = db.productDao().insert(
@@ -222,6 +246,7 @@ object DemoDataSeeder {
                 name = "Silicone Sanitaire Anti-Moisissure",
                 sku = "QNC-SIL01",
                 category = "Quincaillerie",
+                productType = ProductType.UNIT,
                 unit = "pcs",
                 vendorId = v3,
                 purchasePrice = 650.0,
