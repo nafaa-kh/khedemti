@@ -115,15 +115,17 @@ object BackupManager {
             .putString(KEY_SCHEDULE, schedule.code)
             .apply()
 
-        val wm = WorkManager.getInstance(context)
-        if (schedule == BackupSchedule.OFF) {
-            wm.cancelUniqueWork(WORK_NAME)
-        } else {
-            val req = PeriodicWorkRequestBuilder<ScheduledBackupWorker>(
-                schedule.intervalDays,
-                TimeUnit.DAYS
-            ).build()
-            wm.enqueueUniquePeriodicWork(WORK_NAME, ExistingPeriodicWorkPolicy.UPDATE, req)
+        runCatching {
+            val wm = WorkManager.getInstance(context.applicationContext)
+            if (schedule == BackupSchedule.OFF) {
+                wm.cancelUniqueWork(WORK_NAME)
+            } else {
+                val req = PeriodicWorkRequestBuilder<ScheduledBackupWorker>(
+                    schedule.intervalDays,
+                    TimeUnit.DAYS
+                ).build()
+                wm.enqueueUniquePeriodicWork(WORK_NAME, ExistingPeriodicWorkPolicy.UPDATE, req)
+            }
         }
         return loadSettings(context)
     }
