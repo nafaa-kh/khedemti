@@ -292,6 +292,54 @@ interface AppStrings {
     val nextClient: String
     val noActiveClient: String
     val noUpcomingClient: String
+    // Categories, BC (Purchase Orders), BL (Delivery Notes)
+    val tabCategories: String
+    val addCategory: String
+    val editCategory: String
+    val tabPurchaseOrders: String
+    val newPurchaseOrder: String
+    val editPurchaseOrder: String
+    val poDraft: String
+    val poSent: String
+    val poReceived: String
+    val poCancelled: String
+    val tabDeliveryNotes: String
+    val newDeliveryNote: String
+    val editDeliveryNote: String
+    val deliveryAddress: String
+    val blPrepared: String
+    val blDelivered: String
+    val blSigned: String
+    val blCancelled: String
+    val createBlFromInvoice: String
+    // Line editing
+    val editProductLine: String
+    val editCustomLine: String
+    // Delete restrictions
+    val deleteBlockedTitle: String
+    val deleteBlockedCustomer: String
+    val deleteBlockedVendor: String
+    val deleteBlockedProduct: String
+    val deleteBlockedCategory: String
+    val deleteBlockedDevis: String
+    val deleteBlockedInvoice: String
+    // Invoice cost breakdown & amortization
+    val invoiceCostAnalysis: String
+    val linkedPurchases: String
+    val allocatedAmortization: String
+    val invoiceNetProfit: String
+    val amortizationTitle: String
+    val isAmortizableMaterial: String
+    val usefulLifeMonths: String
+    val salvageValue: String
+    val monthlyAmortization: String
+    val accumulatedAmortization: String
+    val netBookValue: String
+    val linkedInvoiceOptional: String
+    val noLinkedInvoice: String
+    // SQLite DB manager
+    val sqliteDatabaseTitle: String
+    val sqliteSchemaVersion: String
 }
 
 object StringsFr : AppStrings {
@@ -565,6 +613,49 @@ object StringsFr : AppStrings {
     override val nextClient = "Prochain client"
     override val noActiveClient = "Aucun en cours"
     override val noUpcomingClient = "Aucun planifié"
+    override val tabCategories = "Catégories"
+    override val addCategory = "Nouvelle catégorie"
+    override val editCategory = "Modifier catégorie"
+    override val tabPurchaseOrders = "Bons Cmd (BC)"
+    override val newPurchaseOrder = "Nouveau bon de commande"
+    override val editPurchaseOrder = "Modifier bon de commande"
+    override val poDraft = "Brouillon"
+    override val poSent = "Envoyé"
+    override val poReceived = "Reçu"
+    override val poCancelled = "Annulé"
+    override val tabDeliveryNotes = "Bons Livr. (BL)"
+    override val newDeliveryNote = "Nouveau bon de livraison"
+    override val editDeliveryNote = "Modifier bon de livraison"
+    override val deliveryAddress = "Adresse de livraison"
+    override val blPrepared = "Préparé"
+    override val blDelivered = "Livré"
+    override val blSigned = "Signé"
+    override val blCancelled = "Annulé"
+    override val createBlFromInvoice = "Créer BL"
+    override val editProductLine = "Modifier ligne article"
+    override val editCustomLine = "Modifier ligne libre"
+    override val deleteBlockedTitle = "Suppression impossible"
+    override val deleteBlockedCustomer = "Ce client ne peut pas être supprimé car il est utilisé dans des factures, devis, BL ou tâches."
+    override val deleteBlockedVendor = "Ce fournisseur ne peut pas être supprimé car il est lié à des articles, achats ou bons de commande."
+    override val deleteBlockedProduct = "Cet article ne peut pas être supprimé car il est déjà utilisé dans une facture, un devis, un BL ou un achat."
+    override val deleteBlockedCategory = "Cette catégorie ne peut pas être supprimée car elle est utilisée par des articles."
+    override val deleteBlockedDevis = "Ce devis ne peut pas être supprimé car il est déjà lié à une facture, un BL ou une tâche."
+    override val deleteBlockedInvoice = "Cette facture ne peut pas être supprimée car elle possède des paiements, BL ou achats associés."
+    override val invoiceCostAnalysis = "Calcul des coûts (Facture)"
+    override val linkedPurchases = "Achats liés à la facture"
+    override val allocatedAmortization = "Amortissement imputé"
+    override val invoiceNetProfit = "Marge nette facture"
+    override val amortizationTitle = "Amortissement des matériaux"
+    override val isAmortizableMaterial = "Matériel / outillage amortissable"
+    override val usefulLifeMonths = "Durée d'amortissement (mois)"
+    override val salvageValue = "Valeur résiduelle"
+    override val monthlyAmortization = "Amortissement / mois"
+    override val accumulatedAmortization = "Amortissement cumulé"
+    override val netBookValue = "Valeur nette (VNC)"
+    override val linkedInvoiceOptional = "Facture client liée (optionnel)"
+    override val noLinkedInvoice = "Aucune facture liée"
+    override val sqliteDatabaseTitle = "Base de données SQLite"
+    override val sqliteSchemaVersion = "Schéma SQLite v3"
 }
 
 object StringsAr : AppStrings {
@@ -838,6 +929,49 @@ object StringsAr : AppStrings {
     override val nextClient = "الزبون القادم"
     override val noActiveClient = "لا يوجد حالياً"
     override val noUpcomingClient = "لا يوجد مبرمج"
+    override val tabCategories = "الفئات"
+    override val addCategory = "فئة جديدة"
+    override val editCategory = "تعديل الفئة"
+    override val tabPurchaseOrders = "أوامر الشراء (BC)"
+    override val newPurchaseOrder = "أمر شراء جديد"
+    override val editPurchaseOrder = "تعديل أمر الشراء"
+    override val poDraft = "مسودة"
+    override val poSent = "مرسل"
+    override val poReceived = "مستلم"
+    override val poCancelled = "ملغى"
+    override val tabDeliveryNotes = "وصل التسليم (BL)"
+    override val newDeliveryNote = "وصل تسليم جديد"
+    override val editDeliveryNote = "تعديل وصل التسليم"
+    override val deliveryAddress = "عنوان التسليم"
+    override val blPrepared = "محضّر"
+    override val blDelivered = "مسلّم"
+    override val blSigned = "موقّع"
+    override val blCancelled = "ملغى"
+    override val createBlFromInvoice = "إنشاء BL"
+    override val editProductLine = "تعديل سطر المادة"
+    override val editCustomLine = "تعديل سطر حر"
+    override val deleteBlockedTitle = "لا يمكن الحذف"
+    override val deleteBlockedCustomer = "لا يمكن حذف هذا العميل لأنه مستخدم في فواتير أو عروض أو وصل تسليم أو مهام."
+    override val deleteBlockedVendor = "لا يمكن حذف هذا المورد لأنه مرتبط بمواد أو مشتريات أو أوامر شراء."
+    override val deleteBlockedProduct = "لا يمكن حذف هذه المادة لأنها مستخدمة في فاتورة أو عرض سعر أو وصل تسليم."
+    override val deleteBlockedCategory = "لا يمكن حذف هذه الفئة لأنها مستخدمة في مواد."
+    override val deleteBlockedDevis = "لا يمكن حذف عرض السعر لأنه مرتبط بفاتورة أو وصل تسليم أو مهمة."
+    override val deleteBlockedInvoice = "لا يمكن حذف هذه الفاتورة لأنها تحتوي على مدفوعات أو وصل تسليم أو مشتريات مرتبطة."
+    override val invoiceCostAnalysis = "حساب تكاليف الفاتورة"
+    override val linkedPurchases = "المشتريات المرتبطة بالفاتورة"
+    override val allocatedAmortization = "الاهتلاك المخصّص"
+    override val invoiceNetProfit = "صافي ربح الفاتورة"
+    override val amortizationTitle = "اهتلاك المواد والمعدات"
+    override val isAmortizableMaterial = "معدات / مواد قابلة للاهتلاك"
+    override val usefulLifeMonths = "مدة الاهتلاك (أشهر)"
+    override val salvageValue = "القيمة المتبقية"
+    override val monthlyAmortization = "الاهتلاك الشهري"
+    override val accumulatedAmortization = "الاهتلاك المتراكم"
+    override val netBookValue = "القيمة الصافية (VNC)"
+    override val linkedInvoiceOptional = "فاتورة عميل مرتبطة (اختياري)"
+    override val noLinkedInvoice = "بدون فاتورة مرتبطة"
+    override val sqliteDatabaseTitle = "قاعدة بيانات SQLite"
+    override val sqliteSchemaVersion = "مخطط SQLite v3"
 }
 
 object StringsEn : AppStrings {
@@ -1111,6 +1245,49 @@ object StringsEn : AppStrings {
     override val nextClient = "Next Client"
     override val noActiveClient = "None in progress"
     override val noUpcomingClient = "None scheduled"
+    override val tabCategories = "Categories"
+    override val addCategory = "New category"
+    override val editCategory = "Edit category"
+    override val tabPurchaseOrders = "Purchase Orders"
+    override val newPurchaseOrder = "New purchase order"
+    override val editPurchaseOrder = "Edit purchase order"
+    override val poDraft = "Draft"
+    override val poSent = "Sent"
+    override val poReceived = "Received"
+    override val poCancelled = "Cancelled"
+    override val tabDeliveryNotes = "Delivery Notes (BL)"
+    override val newDeliveryNote = "New delivery note"
+    override val editDeliveryNote = "Edit delivery note"
+    override val deliveryAddress = "Delivery address"
+    override val blPrepared = "Prepared"
+    override val blDelivered = "Delivered"
+    override val blSigned = "Signed"
+    override val blCancelled = "Cancelled"
+    override val createBlFromInvoice = "Create BL"
+    override val editProductLine = "Edit product line"
+    override val editCustomLine = "Edit custom line"
+    override val deleteBlockedTitle = "Cannot delete"
+    override val deleteBlockedCustomer = "This customer cannot be deleted because it is used in invoices, quotes, delivery notes, or tasks."
+    override val deleteBlockedVendor = "This vendor cannot be deleted because it is linked to products, purchases, or purchase orders."
+    override val deleteBlockedProduct = "This product cannot be deleted because it is already used in an invoice, quote, delivery note, or purchase."
+    override val deleteBlockedCategory = "This category cannot be deleted because it is used by products."
+    override val deleteBlockedDevis = "This quote cannot be deleted because it is linked to an invoice, delivery note, or task."
+    override val deleteBlockedInvoice = "This invoice cannot be deleted because it has linked payments, delivery notes, or purchases."
+    override val invoiceCostAnalysis = "Invoice cost calculation"
+    override val linkedPurchases = "Invoice-linked purchases"
+    override val allocatedAmortization = "Allocated amortization"
+    override val invoiceNetProfit = "Invoice net profit"
+    override val amortizationTitle = "Material amortization"
+    override val isAmortizableMaterial = "Amortizable material / equipment"
+    override val usefulLifeMonths = "Useful life (months)"
+    override val salvageValue = "Salvage value"
+    override val monthlyAmortization = "Monthly amortization"
+    override val accumulatedAmortization = "Accumulated amortization"
+    override val netBookValue = "Net book value"
+    override val linkedInvoiceOptional = "Linked client invoice (optional)"
+    override val noLinkedInvoice = "No linked invoice"
+    override val sqliteDatabaseTitle = "SQLite Database"
+    override val sqliteSchemaVersion = "SQLite Schema v3"
 }
 
 fun stringsForLanguage(language: AppLanguage): AppStrings = when (language) {

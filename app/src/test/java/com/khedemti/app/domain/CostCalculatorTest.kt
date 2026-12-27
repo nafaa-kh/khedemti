@@ -143,4 +143,63 @@ class CostCalculatorTest {
         val nextAtEvening = CostCalculator.findNextScheduledTask(tasks, today, currentHour = 18)
         assertEquals("M. Mansouri", nextAtEvening?.customerNameSnapshot)
     }
+
+    @Test
+    fun amortization_andInvoiceCostBreakdown_computeAccurateValues() {
+        val now = 1_750_000_000_000L
+        val monthMs = (30.4375 * 24 * 60 * 60 * 1000).toLong()
+        val drill = ProductPurchaseEntity(
+            id = 10,
+            invoiceId = 1,
+            itemName = "Perforateur Pro",
+            quantity = 1.0,
+            unitCost = 24000.0,
+            totalCost = 24000.0,
+            purchaseDate = now - 6L * monthMs,
+            isAmortizable = true,
+            usefulLifeMonths = 12,
+            salvageValue = 0.0
+        )
+        val amort = CostCalculator.calculatePurchaseAmortization(drill, now)
+        assertEquals(2000.0, amort.monthlyAmortization, 0.01)
+        assertEquals(12000.0, amort.accumulatedAmortization, 10.0)
+        assertEquals(12000.0, amort.netBookValue, 10.0)
+
+        val invoiceDetails = com.khedemti.app.data.entity.InvoiceWithDetails(
+            invoice = InvoiceEntity(
+                id = 1,
+                invoiceNumber = "FAC-2026-001",
+                customerNameSnapshot = "Client A",
+                title = "Installation",
+                materialsCost = 5000.0,
+                laborTotal = 10000.0,
+                extraExpenses = 1000.0,
+                subtotal = 20000.0,
+                grandTotal = 20000.0
+            ),
+            items = listOf(
+                com.khedemti.app.data.entity.InvoiceItemEntity(
+                    invoiceId = 1,
+                    description = "Tube",
+                    quantity = 10.0,
+                    costUnitPrice = 500.0,
+                    unitPrice = 900.0,
+                    lineCost = 5000.0,
+                    lineTotal = 9000.0
+                )
+            ),
+            payments = emptyList()
+        )
+        val breakdown = CostCalculator.calculateInvoiceCostBreakdown(
+            invoiceWithDetails = invoiceDetails,
+            purchases = listOf(drill),
+            totalInvoiceCount = 1,
+            nowMillis = now
+        )
+        // materials=5000 + extra=1000 + dedicated monthly amort=2000 => totalCost=8000, netBenefit=12000 (60%)
+        assertEquals(2000.0, breakdown.allocatedAmortization, 0.01)
+        assertEquals(8000.0, breakdown.totalCost, 0.01)
+        assertEquals(12000.0, breakdown.netBenefit, 0.01)
+        assertEquals(60.0, breakdown.marginPercent, 0.01)
+    }
 }

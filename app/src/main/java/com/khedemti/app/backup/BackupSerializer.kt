@@ -1,7 +1,12 @@
 package com.khedemti.app.backup
 
+import com.khedemti.app.data.entity.CategoryEntity
+import com.khedemti.app.data.entity.CategoryType
 import com.khedemti.app.data.entity.CompanyProfileEntity
 import com.khedemti.app.data.entity.CustomerEntity
+import com.khedemti.app.data.entity.DeliveryNoteEntity
+import com.khedemti.app.data.entity.DeliveryNoteItemEntity
+import com.khedemti.app.data.entity.DeliveryNoteStatus
 import com.khedemti.app.data.entity.DevisEntity
 import com.khedemti.app.data.entity.DevisItemEntity
 import com.khedemti.app.data.entity.InvoiceEntity
@@ -10,15 +15,19 @@ import com.khedemti.app.data.entity.PaymentEntity
 import com.khedemti.app.data.entity.ProductEntity
 import com.khedemti.app.data.entity.ProductPurchaseEntity
 import com.khedemti.app.data.entity.ProductType
+import com.khedemti.app.data.entity.PurchaseOrderEntity
+import com.khedemti.app.data.entity.PurchaseOrderItemEntity
+import com.khedemti.app.data.entity.PurchaseOrderStatus
 import com.khedemti.app.data.entity.VendorEntity
 import com.khedemti.app.data.entity.WorkTaskEntity
 import org.json.JSONArray
 import org.json.JSONObject
 
 data class KhedemtiBackupPayload(
-    val formatVersion: Int = 2,
+    val formatVersion: Int = 3,
     val exportedAt: Long = System.currentTimeMillis(),
     val company: CompanyProfileEntity,
+    val categories: List<CategoryEntity> = emptyList(),
     val vendors: List<VendorEntity>,
     val customers: List<CustomerEntity>,
     val products: List<ProductEntity>,
@@ -28,6 +37,10 @@ data class KhedemtiBackupPayload(
     val invoices: List<InvoiceEntity>,
     val invoiceItems: List<InvoiceItemEntity>,
     val payments: List<PaymentEntity>,
+    val purchaseOrders: List<PurchaseOrderEntity> = emptyList(),
+    val purchaseOrderItems: List<PurchaseOrderItemEntity> = emptyList(),
+    val deliveryNotes: List<DeliveryNoteEntity> = emptyList(),
+    val deliveryNoteItems: List<DeliveryNoteItemEntity> = emptyList(),
     val tasks: List<WorkTaskEntity>
 )
 
@@ -89,12 +102,25 @@ object BackupSerializer {
             }
         })
 
+        root.put("categories", JSONArray().apply {
+            payload.categories.forEach { cat ->
+                put(JSONObject().apply {
+                    put("id", cat.id)
+                    put("name", cat.name)
+                    put("description", cat.description)
+                    put("type", cat.type)
+                    put("createdAt", cat.createdAt)
+                })
+            }
+        })
+
         root.put("products", JSONArray().apply {
             payload.products.forEach { p ->
                 put(JSONObject().apply {
                     put("id", p.id)
                     put("name", p.name)
                     put("sku", p.sku)
+                    put("categoryId", p.categoryId ?: JSONObject.NULL)
                     put("category", p.category)
                     put("productType", p.productType)
                     put("unit", p.unit)
@@ -114,6 +140,7 @@ object BackupSerializer {
                     put("id", p.id)
                     put("productId", p.productId ?: JSONObject.NULL)
                     put("vendorId", p.vendorId ?: JSONObject.NULL)
+                    put("invoiceId", p.invoiceId ?: JSONObject.NULL)
                     put("jobRef", p.jobRef)
                     put("itemName", p.itemName)
                     put("category", p.category)
@@ -123,6 +150,9 @@ object BackupSerializer {
                     put("unitCost", p.unitCost)
                     put("totalCost", p.totalCost)
                     put("purchaseDate", p.purchaseDate)
+                    put("isAmortizable", p.isAmortizable)
+                    put("usefulLifeMonths", p.usefulLifeMonths)
+                    put("salvageValue", p.salvageValue)
                     put("notes", p.notes)
                 })
             }
@@ -261,6 +291,80 @@ object BackupSerializer {
             }
         })
 
+        root.put("purchaseOrders", JSONArray().apply {
+            payload.purchaseOrders.forEach { o ->
+                put(JSONObject().apply {
+                    put("id", o.id)
+                    put("orderNumber", o.orderNumber)
+                    put("vendorId", o.vendorId ?: JSONObject.NULL)
+                    put("vendorNameSnapshot", o.vendorNameSnapshot)
+                    put("title", o.title)
+                    put("orderDate", o.orderDate)
+                    put("expectedDate", o.expectedDate)
+                    put("status", o.status)
+                    put("subtotal", o.subtotal)
+                    put("taxRate", o.taxRate)
+                    put("taxAmount", o.taxAmount)
+                    put("grandTotal", o.grandTotal)
+                    put("notes", o.notes)
+                })
+            }
+        })
+
+        root.put("purchaseOrderItems", JSONArray().apply {
+            payload.purchaseOrderItems.forEach { i ->
+                put(JSONObject().apply {
+                    put("id", i.id)
+                    put("purchaseOrderId", i.purchaseOrderId)
+                    put("productId", i.productId ?: JSONObject.NULL)
+                    put("productType", i.productType)
+                    put("description", i.description)
+                    put("unit", i.unit)
+                    put("dimensionLength", i.dimensionLength ?: JSONObject.NULL)
+                    put("dimensionWidth", i.dimensionWidth ?: JSONObject.NULL)
+                    put("quantity", i.quantity)
+                    put("unitCost", i.unitCost)
+                    put("lineTotal", i.lineTotal)
+                })
+            }
+        })
+
+        root.put("deliveryNotes", JSONArray().apply {
+            payload.deliveryNotes.forEach { d ->
+                put(JSONObject().apply {
+                    put("id", d.id)
+                    put("blNumber", d.blNumber)
+                    put("customerId", d.customerId ?: JSONObject.NULL)
+                    put("customerNameSnapshot", d.customerNameSnapshot)
+                    put("devisId", d.devisId ?: JSONObject.NULL)
+                    put("invoiceId", d.invoiceId ?: JSONObject.NULL)
+                    put("title", d.title)
+                    put("deliveryDate", d.deliveryDate)
+                    put("deliveryAddress", d.deliveryAddress)
+                    put("status", d.status)
+                    put("notes", d.notes)
+                })
+            }
+        })
+
+        root.put("deliveryNoteItems", JSONArray().apply {
+            payload.deliveryNoteItems.forEach { i ->
+                put(JSONObject().apply {
+                    put("id", i.id)
+                    put("deliveryNoteId", i.deliveryNoteId)
+                    put("productId", i.productId ?: JSONObject.NULL)
+                    put("productType", i.productType)
+                    put("description", i.description)
+                    put("unit", i.unit)
+                    put("dimensionLength", i.dimensionLength ?: JSONObject.NULL)
+                    put("dimensionWidth", i.dimensionWidth ?: JSONObject.NULL)
+                    put("quantity", i.quantity)
+                    put("unitPrice", i.unitPrice)
+                    put("lineTotal", i.lineTotal)
+                })
+            }
+        })
+
         return root.toString(2)
     }
 
@@ -314,11 +418,22 @@ object BackupSerializer {
             )
         }
 
+        val categories = root.optJSONArray("categories").mapObjects { o ->
+            CategoryEntity(
+                id = o.getLong("id"),
+                name = o.getString("name"),
+                description = o.optString("description", ""),
+                type = o.optString("type", CategoryType.PRODUCT),
+                createdAt = o.optLong("createdAt", System.currentTimeMillis())
+            )
+        }
+
         val products = root.optJSONArray("products").mapObjects { o ->
             ProductEntity(
                 id = o.getLong("id"),
                 name = o.getString("name"),
                 sku = o.optString("sku", ""),
+                categoryId = o.optNullableLong("categoryId"),
                 category = o.optString("category", "Matériaux"),
                 productType = o.optString("productType", ProductType.UNIT),
                 unit = o.optString("unit", "pcs"),
@@ -336,6 +451,7 @@ object BackupSerializer {
                 id = o.getLong("id"),
                 productId = o.optNullableLong("productId"),
                 vendorId = o.optNullableLong("vendorId"),
+                invoiceId = o.optNullableLong("invoiceId"),
                 jobRef = o.optString("jobRef", ""),
                 itemName = o.getString("itemName"),
                 category = o.optString("category", "Matériaux"),
@@ -345,6 +461,9 @@ object BackupSerializer {
                 unitCost = o.optDouble("unitCost", 0.0),
                 totalCost = o.optDouble("totalCost", 0.0),
                 purchaseDate = o.optLong("purchaseDate", System.currentTimeMillis()),
+                isAmortizable = o.optBoolean("isAmortizable", false),
+                usefulLifeMonths = o.optInt("usefulLifeMonths", 12),
+                salvageValue = o.optDouble("salvageValue", 0.0),
                 notes = o.optString("notes", "")
             )
         }
@@ -470,10 +589,77 @@ object BackupSerializer {
             )
         }
 
+        val purchaseOrders = root.optJSONArray("purchaseOrders").mapObjects { o ->
+            PurchaseOrderEntity(
+                id = o.getLong("id"),
+                orderNumber = o.getString("orderNumber"),
+                vendorId = o.optNullableLong("vendorId"),
+                vendorNameSnapshot = o.optString("vendorNameSnapshot", ""),
+                title = o.getString("title"),
+                orderDate = o.optLong("orderDate", System.currentTimeMillis()),
+                expectedDate = o.optLong("expectedDate", System.currentTimeMillis()),
+                status = o.optString("status", PurchaseOrderStatus.DRAFT),
+                subtotal = o.optDouble("subtotal", 0.0),
+                taxRate = o.optDouble("taxRate", 0.0),
+                taxAmount = o.optDouble("taxAmount", 0.0),
+                grandTotal = o.optDouble("grandTotal", 0.0),
+                notes = o.optString("notes", "")
+            )
+        }
+
+        val purchaseOrderItems = root.optJSONArray("purchaseOrderItems").mapObjects { o ->
+            PurchaseOrderItemEntity(
+                id = o.getLong("id"),
+                purchaseOrderId = o.getLong("purchaseOrderId"),
+                productId = o.optNullableLong("productId"),
+                productType = o.optString("productType", ProductType.UNIT),
+                description = o.getString("description"),
+                unit = o.optString("unit", "pcs"),
+                dimensionLength = o.optNullableDouble("dimensionLength"),
+                dimensionWidth = o.optNullableDouble("dimensionWidth"),
+                quantity = o.optDouble("quantity", 1.0),
+                unitCost = o.optDouble("unitCost", 0.0),
+                lineTotal = o.optDouble("lineTotal", 0.0)
+            )
+        }
+
+        val deliveryNotes = root.optJSONArray("deliveryNotes").mapObjects { o ->
+            DeliveryNoteEntity(
+                id = o.getLong("id"),
+                blNumber = o.getString("blNumber"),
+                customerId = o.optNullableLong("customerId"),
+                customerNameSnapshot = o.optString("customerNameSnapshot", ""),
+                devisId = o.optNullableLong("devisId"),
+                invoiceId = o.optNullableLong("invoiceId"),
+                title = o.getString("title"),
+                deliveryDate = o.optLong("deliveryDate", System.currentTimeMillis()),
+                deliveryAddress = o.optString("deliveryAddress", ""),
+                status = o.optString("status", DeliveryNoteStatus.PREPARED),
+                notes = o.optString("notes", "")
+            )
+        }
+
+        val deliveryNoteItems = root.optJSONArray("deliveryNoteItems").mapObjects { o ->
+            DeliveryNoteItemEntity(
+                id = o.getLong("id"),
+                deliveryNoteId = o.getLong("deliveryNoteId"),
+                productId = o.optNullableLong("productId"),
+                productType = o.optString("productType", ProductType.UNIT),
+                description = o.getString("description"),
+                unit = o.optString("unit", "pcs"),
+                dimensionLength = o.optNullableDouble("dimensionLength"),
+                dimensionWidth = o.optNullableDouble("dimensionWidth"),
+                quantity = o.optDouble("quantity", 1.0),
+                unitPrice = o.optDouble("unitPrice", 0.0),
+                lineTotal = o.optDouble("lineTotal", 0.0)
+            )
+        }
+
         return KhedemtiBackupPayload(
-            formatVersion = root.optInt("formatVersion", 2),
+            formatVersion = root.optInt("formatVersion", 3),
             exportedAt = root.optLong("exportedAt", System.currentTimeMillis()),
             company = company,
+            categories = categories,
             vendors = vendors,
             customers = customers,
             products = products,
@@ -483,6 +669,10 @@ object BackupSerializer {
             invoices = invoices,
             invoiceItems = invoiceItems,
             payments = payments,
+            purchaseOrders = purchaseOrders,
+            purchaseOrderItems = purchaseOrderItems,
+            deliveryNotes = deliveryNotes,
+            deliveryNoteItems = deliveryNoteItems,
             tasks = tasks
         )
     }

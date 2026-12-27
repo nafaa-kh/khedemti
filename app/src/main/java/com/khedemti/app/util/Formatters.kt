@@ -14,23 +14,27 @@ object Formatters {
         groupingSeparator = ' '
         decimalSeparator = '.'
     }
-    private val wholeFormat = DecimalFormat("#,##0", symbols)
-    private val decimalFormat = DecimalFormat("#,##0.00", symbols)
+    private val wholeFormat = ThreadLocal.withInitial { DecimalFormat("#,##0", symbols) }
+    private val decimalFormat = ThreadLocal.withInitial { DecimalFormat("#,##0.00", symbols) }
     private val dateFormatter = DateTimeFormatter.ofPattern("dd/MM/yyyy")
     private val shortDayFormatter = DateTimeFormatter.ofPattern("dd MMM")
 
+    private fun safeDouble(value: Double): Double = if (value.isFinite()) value else 0.0
+
     fun money(amount: Double, currency: String): String {
-        val isWhole = abs(amount - amount.toLong()) < 0.005
-        val formatted = if (isWhole) wholeFormat.format(amount) else decimalFormat.format(amount)
+        val safe = safeDouble(amount)
+        val isWhole = abs(safe - safe.toLong()) < 0.005
+        val formatted = if (isWhole) wholeFormat.get()!!.format(safe) else decimalFormat.get()!!.format(safe)
         return "$formatted $currency"
     }
 
     fun number(value: Double): String {
-        val isWhole = abs(value - value.toLong()) < 0.005
-        return if (isWhole) wholeFormat.format(value) else decimalFormat.format(value)
+        val safe = safeDouble(value)
+        val isWhole = abs(safe - safe.toLong()) < 0.005
+        return if (isWhole) wholeFormat.get()!!.format(safe) else decimalFormat.get()!!.format(safe)
     }
 
-    fun percent(value: Double): String = "${decimalFormat.format(value)}%"
+    fun percent(value: Double): String = "${decimalFormat.get()!!.format(safeDouble(value))}%"
 
     fun dateMillis(millis: Long): String {
         val date = Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault()).toLocalDate()

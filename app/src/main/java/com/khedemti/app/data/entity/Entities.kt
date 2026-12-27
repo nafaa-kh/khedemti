@@ -85,6 +85,32 @@ object ProductType {
     }
 }
 
+object CategoryType {
+    const val PRODUCT = "PRODUCT"
+    const val VENDOR = "VENDOR"
+    const val GENERAL = "GENERAL"
+
+    val all = listOf(PRODUCT, VENDOR, GENERAL)
+}
+
+object PurchaseOrderStatus {
+    const val DRAFT = "DRAFT"
+    const val SENT = "SENT"
+    const val RECEIVED = "RECEIVED"
+    const val CANCELLED = "CANCELLED"
+
+    val all = listOf(DRAFT, SENT, RECEIVED, CANCELLED)
+}
+
+object DeliveryNoteStatus {
+    const val PREPARED = "PREPARED"
+    const val DELIVERED = "DELIVERED"
+    const val SIGNED = "SIGNED"
+    const val CANCELLED = "CANCELLED"
+
+    val all = listOf(PREPARED, DELIVERED, SIGNED, CANCELLED)
+}
+
 @Entity(tableName = "company_profile")
 data class CompanyProfileEntity(
     @PrimaryKey val id: Int = 1,
@@ -129,6 +155,15 @@ data class CustomerEntity(
     val createdAt: Long = System.currentTimeMillis()
 )
 
+@Entity(tableName = "categories")
+data class CategoryEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val name: String,
+    val description: String = "",
+    val type: String = CategoryType.PRODUCT,
+    val createdAt: Long = System.currentTimeMillis()
+)
+
 @Entity(
     tableName = "products",
     foreignKeys = [
@@ -137,14 +172,21 @@ data class CustomerEntity(
             parentColumns = ["id"],
             childColumns = ["vendorId"],
             onDelete = ForeignKey.SET_NULL
+        ),
+        ForeignKey(
+            entity = CategoryEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["categoryId"],
+            onDelete = ForeignKey.SET_NULL
         )
     ],
-    indices = [Index("vendorId")]
+    indices = [Index("vendorId"), Index("categoryId")]
 )
 data class ProductEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val name: String,
     val sku: String = "",
+    val categoryId: Long? = null,
     val category: String = "Matériaux",
     val productType: String = ProductType.UNIT,
     val unit: String = "pcs",
@@ -170,14 +212,21 @@ data class ProductEntity(
             parentColumns = ["id"],
             childColumns = ["vendorId"],
             onDelete = ForeignKey.SET_NULL
+        ),
+        ForeignKey(
+            entity = InvoiceEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["invoiceId"],
+            onDelete = ForeignKey.SET_NULL
         )
     ],
-    indices = [Index("productId"), Index("vendorId")]
+    indices = [Index("productId"), Index("vendorId"), Index("invoiceId")]
 )
 data class ProductPurchaseEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val productId: Long? = null,
     val vendorId: Long? = null,
+    val invoiceId: Long? = null,
     val jobRef: String = "",
     val itemName: String,
     val category: String = "Matériaux",
@@ -187,6 +236,9 @@ data class ProductPurchaseEntity(
     val unitCost: Double = 0.0,
     val totalCost: Double = 0.0,
     val purchaseDate: Long = System.currentTimeMillis(),
+    val isAmortizable: Boolean = false,
+    val usefulLifeMonths: Int = 12,
+    val salvageValue: Double = 0.0,
     val notes: String = ""
 )
 
@@ -423,3 +475,152 @@ data class InvoiceWithDetails(
     )
     val payments: List<PaymentEntity>
 )
+
+@Entity(
+    tableName = "purchase_orders",
+    foreignKeys = [
+        ForeignKey(
+            entity = VendorEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["vendorId"],
+            onDelete = ForeignKey.SET_NULL
+        )
+    ],
+    indices = [Index("vendorId")]
+)
+data class PurchaseOrderEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val orderNumber: String,
+    val vendorId: Long? = null,
+    val vendorNameSnapshot: String = "",
+    val title: String,
+    val orderDate: Long = System.currentTimeMillis(),
+    val expectedDate: Long = System.currentTimeMillis() + 7L * 24 * 60 * 60 * 1000,
+    val status: String = PurchaseOrderStatus.DRAFT,
+    val subtotal: Double = 0.0,
+    val taxRate: Double = 0.0,
+    val taxAmount: Double = 0.0,
+    val grandTotal: Double = 0.0,
+    val notes: String = ""
+)
+
+@Entity(
+    tableName = "purchase_order_items",
+    foreignKeys = [
+        ForeignKey(
+            entity = PurchaseOrderEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["purchaseOrderId"],
+            onDelete = ForeignKey.CASCADE
+        ),
+        ForeignKey(
+            entity = ProductEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["productId"],
+            onDelete = ForeignKey.SET_NULL
+        )
+    ],
+    indices = [Index("purchaseOrderId"), Index("productId")]
+)
+data class PurchaseOrderItemEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val purchaseOrderId: Long = 0,
+    val productId: Long? = null,
+    val productType: String = ProductType.UNIT,
+    val description: String,
+    val unit: String = "pcs",
+    val dimensionLength: Double? = null,
+    val dimensionWidth: Double? = null,
+    val quantity: Double = 1.0,
+    val unitCost: Double = 0.0,
+    val lineTotal: Double = 0.0
+)
+
+@Entity(
+    tableName = "delivery_notes",
+    foreignKeys = [
+        ForeignKey(
+            entity = CustomerEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["customerId"],
+            onDelete = ForeignKey.SET_NULL
+        ),
+        ForeignKey(
+            entity = DevisEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["devisId"],
+            onDelete = ForeignKey.SET_NULL
+        ),
+        ForeignKey(
+            entity = InvoiceEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["invoiceId"],
+            onDelete = ForeignKey.SET_NULL
+        )
+    ],
+    indices = [Index("customerId"), Index("devisId"), Index("invoiceId")]
+)
+data class DeliveryNoteEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val blNumber: String,
+    val customerId: Long? = null,
+    val customerNameSnapshot: String = "",
+    val devisId: Long? = null,
+    val invoiceId: Long? = null,
+    val title: String,
+    val deliveryDate: Long = System.currentTimeMillis(),
+    val deliveryAddress: String = "",
+    val status: String = DeliveryNoteStatus.PREPARED,
+    val notes: String = ""
+)
+
+@Entity(
+    tableName = "delivery_note_items",
+    foreignKeys = [
+        ForeignKey(
+            entity = DeliveryNoteEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["deliveryNoteId"],
+            onDelete = ForeignKey.CASCADE
+        ),
+        ForeignKey(
+            entity = ProductEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["productId"],
+            onDelete = ForeignKey.SET_NULL
+        )
+    ],
+    indices = [Index("deliveryNoteId"), Index("productId")]
+)
+data class DeliveryNoteItemEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val deliveryNoteId: Long = 0,
+    val productId: Long? = null,
+    val productType: String = ProductType.UNIT,
+    val description: String,
+    val unit: String = "pcs",
+    val dimensionLength: Double? = null,
+    val dimensionWidth: Double? = null,
+    val quantity: Double = 1.0,
+    val unitPrice: Double = 0.0,
+    val lineTotal: Double = 0.0
+)
+
+data class PurchaseOrderWithItems(
+    @Embedded val order: PurchaseOrderEntity,
+    @Relation(
+        parentColumn = "id",
+        entityColumn = "purchaseOrderId"
+    )
+    val items: List<PurchaseOrderItemEntity>
+)
+
+data class DeliveryNoteWithItems(
+    @Embedded val deliveryNote: DeliveryNoteEntity,
+    @Relation(
+        parentColumn = "id",
+        entityColumn = "deliveryNoteId"
+    )
+    val items: List<DeliveryNoteItemEntity>
+)
+

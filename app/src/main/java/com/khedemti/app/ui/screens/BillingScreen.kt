@@ -21,9 +21,11 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Analytics
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.LocalShipping
 import androidx.compose.material.icons.filled.Payments
 import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.automirrored.filled.ReceiptLong
@@ -41,8 +43,8 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.ScrollableTabRow
 import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -62,6 +64,9 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.khedemti.app.data.entity.CompanyProfileEntity
 import com.khedemti.app.data.entity.CustomerEntity
+import com.khedemti.app.data.entity.DeliveryNoteEntity
+import com.khedemti.app.data.entity.DeliveryNoteItemEntity
+import com.khedemti.app.data.entity.DeliveryNoteWithItems
 import com.khedemti.app.data.entity.DevisEntity
 import com.khedemti.app.data.entity.DevisItemEntity
 import com.khedemti.app.data.entity.DevisStatus
@@ -74,6 +79,9 @@ import com.khedemti.app.data.entity.LineItemType
 import com.khedemti.app.data.entity.PaymentEntity
 import com.khedemti.app.data.entity.PaymentMethod
 import com.khedemti.app.data.entity.ProductEntity
+import com.khedemti.app.data.entity.PurchaseOrderEntity
+import com.khedemti.app.data.entity.PurchaseOrderItemEntity
+import com.khedemti.app.data.entity.PurchaseOrderWithItems
 import com.khedemti.app.domain.CostCalculator
 import com.khedemti.app.ui.components.ConfirmDeleteDialog
 import com.khedemti.app.ui.components.EmptyStateBox
@@ -101,12 +109,17 @@ fun BillingScreen(
     onSaveDirectInvoice: (InvoiceEntity, List<InvoiceItemEntity>, Double, Double) -> Unit,
     onDeleteInvoice: (InvoiceEntity) -> Unit,
     onAddPayment: (PaymentEntity) -> Unit,
-    onDeletePayment: (PaymentEntity) -> Unit
+    onDeletePayment: (PaymentEntity) -> Unit,
+    onSavePurchaseOrder: (PurchaseOrderEntity, List<PurchaseOrderItemEntity>) -> Unit = { _, _ -> },
+    onDeletePurchaseOrder: (PurchaseOrderEntity) -> Unit = {},
+    onSaveDeliveryNote: (DeliveryNoteEntity, List<DeliveryNoteItemEntity>) -> Unit = { _, _ -> },
+    onCreateDeliveryNoteFromInvoice: (InvoiceWithDetails, () -> Unit) -> Unit = { _, _ -> },
+    onDeleteDeliveryNote: (DeliveryNoteEntity) -> Unit = {}
 ) {
     val s = LocalAppStrings.current
     val context = LocalContext.current
     val currency = state.company.currencySymbol
-    var selectedTab by remember(initialTab) { mutableIntStateOf(initialTab.coerceIn(0, 2)) }
+    var selectedTab by remember(initialTab) { mutableIntStateOf(initialTab.coerceIn(0, 4)) }
     var searchQuery by remember { mutableStateOf("") }
 
     var showDevisBuilder by remember { mutableStateOf(false) }
@@ -115,6 +128,13 @@ fun BillingScreen(
     var showDirectInvoiceBuilder by remember { mutableStateOf(false) }
 
     var payingInvoice by remember { mutableStateOf<InvoiceWithDetails?>(null) }
+    var costBreakdownInvoice by remember { mutableStateOf<InvoiceWithDetails?>(null) }
+
+    var showBlBuilder by remember { mutableStateOf(false) }
+    var editingBl by remember { mutableStateOf<DeliveryNoteWithItems?>(null) }
+
+    var showPoBuilder by remember { mutableStateOf(false) }
+    var editingPo by remember { mutableStateOf<PurchaseOrderWithItems?>(null) }
 
     var pendingDeleteLabel by remember { mutableStateOf<String?>(null) }
     var pendingDeleteAction by remember { mutableStateOf<(() -> Unit)?>(null) }
@@ -123,12 +143,13 @@ fun BillingScreen(
 
     Box(modifier = Modifier.fillMaxSize()) {
         Column(modifier = Modifier.fillMaxSize()) {
-            TabRow(
+            ScrollableTabRow(
                 selectedTabIndex = selectedTab,
                 containerColor = Color.White,
-                contentColor = KhedemtiColors.Navy
+                contentColor = KhedemtiColors.Navy,
+                edgePadding = 12.dp
             ) {
-                listOf(s.tabDevis, s.tabInvoices, s.tabPayments).forEachIndexed { idx, title ->
+                listOf(s.tabDevis, s.tabInvoices, s.tabDeliveryNotes, s.tabPurchaseOrders, s.tabPayments).forEachIndexed { idx, title ->
                     Tab(
                         selected = selectedTab == idx,
                         onClick = {
@@ -371,6 +392,16 @@ fun BillingScreen(
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
                                             Row {
+                                                IconButton(onClick = { costBreakdownInvoice = details }) {
+                                                    Icon(Icons.Default.Analytics, contentDescription = s.invoiceCostAnalysis, tint = KhedemtiColors.Indigo)
+                                                }
+                                                IconButton(onClick = {
+                                                    onCreateDeliveryNoteFromInvoice(details) {
+                                                        selectedTab = 2
+                                                    }
+                                                }) {
+                                                    Icon(Icons.Default.LocalShipping, contentDescription = s.createBlFromInvoice, tint = KhedemtiColors.Emerald)
+                                                }
                                                 IconButton(onClick = {
                                                     val ok = PdfExporter.exportAndShareInvoice(context, state.company, details, s)
                                                     if (!ok) Toast.makeText(context, s.pdfExportError, Toast.LENGTH_SHORT).show()
@@ -404,6 +435,38 @@ fun BillingScreen(
                 }
 
                 2 -> {
+                    DeliveryNotesListTab(
+                        notes = state.deliveryNotes,
+                        searchQuery = searchQuery,
+                        currency = currency,
+                        onEdit = {
+                            editingBl = it
+                            showBlBuilder = true
+                        },
+                        onDelete = { bl ->
+                            pendingDeleteLabel = "${bl.blNumber} - ${bl.title}"
+                            pendingDeleteAction = { onDeleteDeliveryNote(bl) }
+                        }
+                    )
+                }
+
+                3 -> {
+                    PurchaseOrdersListTab(
+                        orders = state.purchaseOrders,
+                        searchQuery = searchQuery,
+                        currency = currency,
+                        onEdit = {
+                            editingPo = it
+                            showPoBuilder = true
+                        },
+                        onDelete = { po ->
+                            pendingDeleteLabel = "${po.orderNumber} - ${po.title}"
+                            pendingDeleteAction = { onDeletePurchaseOrder(po) }
+                        }
+                    )
+                }
+
+                4 -> {
                     val filtered = remember(state.payments, invoiceMap, searchQuery) {
                         state.payments.filter { p ->
                             val inv = invoiceMap[p.invoiceId]?.invoice
@@ -474,14 +537,23 @@ fun BillingScreen(
             }
         }
 
-        if (selectedTab == 0 || selectedTab == 1) {
+        if (selectedTab in 0..3) {
             FloatingActionButton(
                 onClick = {
-                    if (selectedTab == 0) {
-                        editingDevis = null
-                        showDevisBuilder = true
-                    } else {
-                        showDirectInvoiceBuilder = true
+                    when (selectedTab) {
+                        0 -> {
+                            editingDevis = null
+                            showDevisBuilder = true
+                        }
+                        1 -> showDirectInvoiceBuilder = true
+                        2 -> {
+                            editingBl = null
+                            showBlBuilder = true
+                        }
+                        3 -> {
+                            editingPo = null
+                            showPoBuilder = true
+                        }
                     }
                 },
                 containerColor = KhedemtiColors.Amber,
@@ -524,6 +596,44 @@ fun BillingScreen(
                 showDirectInvoiceBuilder = false
             },
             onDismiss = { showDirectInvoiceBuilder = false }
+        )
+    }
+
+    if (showBlBuilder) {
+        DeliveryNoteBuilderDialog(
+            initialNote = editingBl,
+            customers = state.customers,
+            products = state.products,
+            currency = currency,
+            onSave = { bl, items ->
+                onSaveDeliveryNote(bl, items)
+                showBlBuilder = false
+            },
+            onDismiss = { showBlBuilder = false }
+        )
+    }
+
+    if (showPoBuilder) {
+        PurchaseOrderBuilderDialog(
+            initialOrder = editingPo,
+            vendors = state.vendors,
+            products = state.products,
+            currency = currency,
+            onSave = { po, items ->
+                onSavePurchaseOrder(po, items)
+                showPoBuilder = false
+            },
+            onDismiss = { showPoBuilder = false }
+        )
+    }
+
+    costBreakdownInvoice?.let { invDetails ->
+        InvoiceCostBreakdownDialog(
+            invoiceDetails = invDetails,
+            purchases = state.purchases,
+            totalInvoiceCount = state.invoices.size.coerceAtLeast(1),
+            currency = currency,
+            onDismiss = { costBreakdownInvoice = null }
         )
     }
 
@@ -600,6 +710,7 @@ private fun QuoteOrInvoiceBuilderDialog(
 
     var showAddProductLine by remember { mutableStateOf(false) }
     var showAddCustomLine by remember { mutableStateOf(false) }
+    var editingLineIndex by remember { mutableStateOf<Int?>(null) }
 
     val calc = CostCalculator.calculateQuote(
         items = lineItems.toList(),
@@ -667,7 +778,10 @@ private fun QuoteOrInvoiceBuilderDialog(
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                     if (products.isNotEmpty()) {
                         OutlinedButton(
-                            onClick = { showAddProductLine = true },
+                            onClick = {
+                                editingLineIndex = null
+                                showAddProductLine = true
+                            },
                             modifier = Modifier.weight(1f),
                             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp)
                         ) {
@@ -675,7 +789,10 @@ private fun QuoteOrInvoiceBuilderDialog(
                         }
                     }
                     OutlinedButton(
-                        onClick = { showAddCustomLine = true },
+                        onClick = {
+                            editingLineIndex = null
+                            showAddCustomLine = true
+                        },
                         modifier = Modifier.weight(1f),
                         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp)
                     ) {
@@ -706,6 +823,16 @@ private fun QuoteOrInvoiceBuilderDialog(
                                     style = MaterialTheme.typography.labelSmall,
                                     color = KhedemtiColors.TextSecondary
                                 )
+                            }
+                            IconButton(onClick = {
+                                editingLineIndex = idx
+                                if (item.productId != null && products.isNotEmpty()) {
+                                    showAddProductLine = true
+                                } else {
+                                    showAddCustomLine = true
+                                }
+                            }) {
+                                Icon(Icons.Default.Edit, contentDescription = s.edit, tint = KhedemtiColors.Navy, modifier = Modifier.size(18.dp))
                             }
                             IconButton(onClick = { lineItems.removeAt(idx) }) {
                                 Icon(Icons.Default.Delete, contentDescription = s.delete, tint = KhedemtiColors.Crimson, modifier = Modifier.size(18.dp))
@@ -859,24 +986,46 @@ private fun QuoteOrInvoiceBuilderDialog(
     )
 
     if (showAddProductLine) {
+        val existingItem = editingLineIndex?.let { lineItems.getOrNull(it) }
         AddProductLineDialog(
             products = products,
             currency = currency,
-            onAdd = {
-                lineItems.add(it)
+            initialItem = existingItem,
+            onAdd = { updated ->
+                val editIdx = editingLineIndex
+                if (editIdx != null && editIdx in lineItems.indices) {
+                    lineItems[editIdx] = updated
+                } else {
+                    lineItems.add(updated)
+                }
                 showAddProductLine = false
+                editingLineIndex = null
             },
-            onDismiss = { showAddProductLine = false }
+            onDismiss = {
+                showAddProductLine = false
+                editingLineIndex = null
+            }
         )
     }
 
     if (showAddCustomLine) {
+        val existingItem = editingLineIndex?.let { lineItems.getOrNull(it) }
         AddCustomLineDialog(
-            onAdd = {
-                lineItems.add(it)
+            initialItem = existingItem,
+            onAdd = { updated ->
+                val editIdx = editingLineIndex
+                if (editIdx != null && editIdx in lineItems.indices) {
+                    lineItems[editIdx] = updated
+                } else {
+                    lineItems.add(updated)
+                }
                 showAddCustomLine = false
+                editingLineIndex = null
             },
-            onDismiss = { showAddCustomLine = false }
+            onDismiss = {
+                showAddCustomLine = false
+                editingLineIndex = null
+            }
         )
     }
 }
@@ -903,17 +1052,24 @@ private fun SummaryRow(label: String, value: String, bold: Boolean = false, valu
 private fun AddProductLineDialog(
     products: List<ProductEntity>,
     currency: String,
+    initialItem: DevisItemEntity? = null,
     onAdd: (DevisItemEntity) -> Unit,
     onDismiss: () -> Unit
 ) {
     val s = LocalAppStrings.current
-    var selected by remember { mutableStateOf(products.firstOrNull()) }
-    var quantity by remember { mutableStateOf("1") }
-    var lengthStr by remember { mutableStateOf("") }
-    var widthStr by remember { mutableStateOf("") }
-    var customPrice by remember { mutableStateOf(products.firstOrNull()?.sellingPrice?.toString() ?: "0") }
+    var selected by remember {
+        mutableStateOf(
+            products.firstOrNull { it.id == initialItem?.productId } ?: products.firstOrNull()
+        )
+    }
+    var quantity by remember { mutableStateOf(initialItem?.quantity?.toString() ?: "1") }
+    var lengthStr by remember { mutableStateOf(initialItem?.dimensionLength?.toString() ?: "") }
+    var widthStr by remember { mutableStateOf(initialItem?.dimensionWidth?.toString() ?: "") }
+    var customPrice by remember {
+        mutableStateOf((initialItem?.unitPrice ?: products.firstOrNull()?.sellingPrice ?: 0.0).toString())
+    }
 
-    val selectedType = selected?.productType ?: com.khedemti.app.data.entity.ProductType.UNIT
+    val selectedType = selected?.productType ?: initialItem?.productType ?: com.khedemti.app.data.entity.ProductType.UNIT
     val isArea = selectedType == com.khedemti.app.data.entity.ProductType.AREA
     val isLength = selectedType == com.khedemti.app.data.entity.ProductType.LENGTH
     val lenVal = lengthStr.toDoubleOrNull()
@@ -926,7 +1082,7 @@ private fun AddProductLineDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(s.addProductLine) },
+        title = { Text(if (initialItem == null) s.addProductLine else s.editProductLine) },
         text = {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
@@ -1041,6 +1197,8 @@ private fun AddProductLineDialog(
                 val sell = customPrice.toDoubleOrNull() ?: prod.sellingPrice
                 onAdd(
                     DevisItemEntity(
+                        id = initialItem?.id ?: 0,
+                        devisId = initialItem?.devisId ?: 0,
                         productId = prod.id,
                         itemType = LineItemType.MATERIAL,
                         productType = prod.productType,
@@ -1055,7 +1213,7 @@ private fun AddProductLineDialog(
                         lineTotal = CostCalculator.roundCurrency(computedQty * sell)
                     )
                 )
-            }) { Text(s.add, fontWeight = FontWeight.Bold) }
+            }) { Text(if (initialItem == null) s.add else s.save, fontWeight = FontWeight.Bold) }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text(s.cancel) } }
     )
@@ -1063,25 +1221,26 @@ private fun AddProductLineDialog(
 
 @Composable
 private fun AddCustomLineDialog(
+    initialItem: DevisItemEntity? = null,
     onAdd: (DevisItemEntity) -> Unit,
     onDismiss: () -> Unit
 ) {
     val s = LocalAppStrings.current
-    var desc by remember { mutableStateOf("") }
-    var productType by remember { mutableStateOf(com.khedemti.app.data.entity.ProductType.UNIT) }
-    var unit by remember { mutableStateOf("pcs") }
-    var lengthStr by remember { mutableStateOf("") }
-    var widthStr by remember { mutableStateOf("") }
-    var qty by remember { mutableStateOf("1") }
-    var cost by remember { mutableStateOf("0") }
-    var price by remember { mutableStateOf("0") }
+    var desc by remember { mutableStateOf(initialItem?.description ?: "") }
+    var productType by remember { mutableStateOf(initialItem?.productType ?: com.khedemti.app.data.entity.ProductType.UNIT) }
+    var unit by remember { mutableStateOf(initialItem?.unit ?: "pcs") }
+    var lengthStr by remember { mutableStateOf(initialItem?.dimensionLength?.toString() ?: "") }
+    var widthStr by remember { mutableStateOf(initialItem?.dimensionWidth?.toString() ?: "") }
+    var qty by remember { mutableStateOf(initialItem?.quantity?.toString() ?: "1") }
+    var cost by remember { mutableStateOf(initialItem?.costUnitPrice?.toString() ?: "0") }
+    var price by remember { mutableStateOf(initialItem?.unitPrice?.toString() ?: "0") }
 
     val isArea = productType == com.khedemti.app.data.entity.ProductType.AREA
     val isLength = productType == com.khedemti.app.data.entity.ProductType.LENGTH
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(s.addCustomLine) },
+        title = { Text(if (initialItem == null) s.addCustomLine else s.editCustomLine) },
         text = {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
@@ -1170,7 +1329,10 @@ private fun AddCustomLineDialog(
                     val p = price.toDoubleOrNull() ?: 0.0
                     onAdd(
                         DevisItemEntity(
-                            itemType = LineItemType.SERVICE,
+                            id = initialItem?.id ?: 0,
+                            devisId = initialItem?.devisId ?: 0,
+                            productId = initialItem?.productId,
+                            itemType = initialItem?.itemType ?: LineItemType.SERVICE,
                             productType = productType,
                             description = desc.trim(),
                             unit = unit.trim().ifBlank { com.khedemti.app.data.entity.ProductType.defaultUnit(productType) },
@@ -1184,7 +1346,7 @@ private fun AddCustomLineDialog(
                         )
                     )
                 }
-            }) { Text(s.add, fontWeight = FontWeight.Bold) }
+            }) { Text(if (initialItem == null) s.add else s.save, fontWeight = FontWeight.Bold) }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text(s.cancel) } }
     )

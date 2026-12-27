@@ -73,13 +73,47 @@ class AppLaunchAndMigrationTest {
         sqlite.close()
 
         val roomDb = Room.databaseBuilder(context, KhedemtiDatabase::class.java, dbName)
-            .addMigrations(KhedemtiDatabase.MIGRATION_1_2)
+            .addMigrations(KhedemtiDatabase.MIGRATION_1_2, KhedemtiDatabase.MIGRATION_2_3)
             .allowMainThreadQueries()
             .build()
 
         val migratedProducts = roomDb.productDao().getAll()
         assertEquals(1, migratedProducts.size)
         assertEquals("UNIT", migratedProducts[0].productType)
+        val migratedCategories = roomDb.categoryDao().getAll()
+        assertTrue(migratedCategories.any { it.name == "Plomberie" })
+        assertEquals(migratedCategories.first { it.name == "Plomberie" }.id, migratedProducts[0].categoryId)
+
+        // Verify delete restrictions via KhedemtiRepository
+        val repo = com.khedemti.app.data.repository.KhedemtiRepository(roomDb)
+        val catResult = repo.deleteCategory(migratedCategories.first { it.name == "Plomberie" })
+        assertTrue(catResult is com.khedemti.app.data.repository.DeleteResult.Blocked)
+
+        val custId = roomDb.customerDao().insert(com.khedemti.app.data.entity.CustomerEntity(name = "Client Facturé"))
+        val customer = roomDb.customerDao().getById(custId)!!
+        repo.saveDirectInvoice(
+            com.khedemti.app.data.entity.InvoiceEntity(invoiceNumber = "", customerId = custId, title = "Chantier test"),
+            listOf(
+                com.khedemti.app.data.entity.InvoiceItemEntity(
+                    productId = migratedProducts[0].id,
+                    description = "Old Tube",
+                    quantity = 5.0,
+                    costUnitPrice = 100.0,
+                    unitPrice = 150.0
+                )
+            ),
+            laborHours = 2.0,
+            laborRate = 1000.0
+        )
+        val custDelete = repo.deleteCustomer(customer)
+        assertTrue(custDelete is com.khedemti.app.data.repository.DeleteResult.Blocked)
+        val prodDelete = repo.deleteProduct(migratedProducts[0])
+        assertTrue(prodDelete is com.khedemti.app.data.repository.DeleteResult.Blocked)
+
+        val unusedCustId = roomDb.customerDao().insert(com.khedemti.app.data.entity.CustomerEntity(name = "Client Libre"))
+        val unusedDelete = repo.deleteCustomer(roomDb.customerDao().getById(unusedCustId)!!)
+        assertTrue(unusedDelete is com.khedemti.app.data.repository.DeleteResult.Success)
+
         roomDb.close()
         context.deleteDatabase(dbName)
     }

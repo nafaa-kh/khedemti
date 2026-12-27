@@ -4,17 +4,28 @@ import android.content.Context
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.migration.Migration
+import androidx.room.withTransaction
+import androidx.sqlite.db.SupportSQLiteDatabase
+import com.khedemti.app.data.dao.CategoryDao
 import com.khedemti.app.data.dao.CompanyProfileDao
 import com.khedemti.app.data.dao.CustomerDao
+import com.khedemti.app.data.dao.DeliveryNoteDao
 import com.khedemti.app.data.dao.DevisDao
 import com.khedemti.app.data.dao.InvoiceDao
 import com.khedemti.app.data.dao.PaymentDao
 import com.khedemti.app.data.dao.ProductDao
 import com.khedemti.app.data.dao.ProductPurchaseDao
+import com.khedemti.app.data.dao.PurchaseOrderDao
 import com.khedemti.app.data.dao.VendorDao
 import com.khedemti.app.data.dao.WorkTaskDao
+import com.khedemti.app.data.entity.CategoryEntity
+import com.khedemti.app.data.entity.CategoryType
 import com.khedemti.app.data.entity.CompanyProfileEntity
 import com.khedemti.app.data.entity.CustomerEntity
+import com.khedemti.app.data.entity.DeliveryNoteEntity
+import com.khedemti.app.data.entity.DeliveryNoteItemEntity
+import com.khedemti.app.data.entity.DeliveryNoteStatus
 import com.khedemti.app.data.entity.DevisEntity
 import com.khedemti.app.data.entity.DevisItemEntity
 import com.khedemti.app.data.entity.DevisStatus
@@ -26,19 +37,21 @@ import com.khedemti.app.data.entity.PaymentEntity
 import com.khedemti.app.data.entity.PaymentMethod
 import com.khedemti.app.data.entity.ProductEntity
 import com.khedemti.app.data.entity.ProductPurchaseEntity
+import com.khedemti.app.data.entity.ProductType
+import com.khedemti.app.data.entity.PurchaseOrderEntity
+import com.khedemti.app.data.entity.PurchaseOrderItemEntity
+import com.khedemti.app.data.entity.PurchaseOrderStatus
 import com.khedemti.app.data.entity.TaskPriority
 import com.khedemti.app.data.entity.TaskStatus
 import com.khedemti.app.data.entity.VendorEntity
 import com.khedemti.app.data.entity.WorkTaskEntity
 import com.khedemti.app.domain.CostCalculator
-import androidx.room.migration.Migration
-import androidx.sqlite.db.SupportSQLiteDatabase
-import com.khedemti.app.data.entity.ProductType
 import java.time.LocalDate
 
 @Database(
     entities = [
         CompanyProfileEntity::class,
+        CategoryEntity::class,
         VendorEntity::class,
         CustomerEntity::class,
         ProductEntity::class,
@@ -48,13 +61,18 @@ import java.time.LocalDate
         InvoiceEntity::class,
         InvoiceItemEntity::class,
         PaymentEntity::class,
+        PurchaseOrderEntity::class,
+        PurchaseOrderItemEntity::class,
+        DeliveryNoteEntity::class,
+        DeliveryNoteItemEntity::class,
         WorkTaskEntity::class
     ],
-    version = 2,
+    version = 3,
     exportSchema = false
 )
 abstract class KhedemtiDatabase : RoomDatabase() {
     abstract fun companyProfileDao(): CompanyProfileDao
+    abstract fun categoryDao(): CategoryDao
     abstract fun vendorDao(): VendorDao
     abstract fun customerDao(): CustomerDao
     abstract fun productDao(): ProductDao
@@ -62,22 +80,240 @@ abstract class KhedemtiDatabase : RoomDatabase() {
     abstract fun devisDao(): DevisDao
     abstract fun invoiceDao(): InvoiceDao
     abstract fun paymentDao(): PaymentDao
+    abstract fun purchaseOrderDao(): PurchaseOrderDao
+    abstract fun deliveryNoteDao(): DeliveryNoteDao
     abstract fun workTaskDao(): WorkTaskDao
 
     companion object {
         @Volatile
         private var INSTANCE: KhedemtiDatabase? = null
 
+        private fun hasColumn(db: SupportSQLiteDatabase, table: String, column: String): Boolean {
+            db.query("PRAGMA table_info(`$table`)").use { cursor ->
+                val nameIdx = cursor.getColumnIndex("name")
+                while (cursor.moveToNext()) {
+                    if (nameIdx >= 0 && cursor.getString(nameIdx).equals(column, ignoreCase = true)) {
+                        return true
+                    }
+                }
+            }
+            return false
+        }
+
+        private fun addColumnIfMissing(db: SupportSQLiteDatabase, table: String, column: String, definition: String) {
+            if (!hasColumn(db, table, column)) {
+                db.execSQL("ALTER TABLE `$table` ADD COLUMN `$column` $definition")
+            }
+        }
+
         val MIGRATION_1_2 = object : Migration(1, 2) {
             override fun migrate(db: SupportSQLiteDatabase) {
-                db.execSQL("ALTER TABLE products ADD COLUMN productType TEXT NOT NULL DEFAULT 'UNIT'")
-                db.execSQL("ALTER TABLE product_purchases ADD COLUMN productType TEXT NOT NULL DEFAULT 'UNIT'")
-                db.execSQL("ALTER TABLE devis_items ADD COLUMN productType TEXT NOT NULL DEFAULT 'UNIT'")
-                db.execSQL("ALTER TABLE devis_items ADD COLUMN dimensionLength REAL")
-                db.execSQL("ALTER TABLE devis_items ADD COLUMN dimensionWidth REAL")
-                db.execSQL("ALTER TABLE invoice_items ADD COLUMN productType TEXT NOT NULL DEFAULT 'UNIT'")
-                db.execSQL("ALTER TABLE invoice_items ADD COLUMN dimensionLength REAL")
-                db.execSQL("ALTER TABLE invoice_items ADD COLUMN dimensionWidth REAL")
+                addColumnIfMissing(db, "products", "productType", "TEXT NOT NULL DEFAULT 'UNIT'")
+                addColumnIfMissing(db, "product_purchases", "productType", "TEXT NOT NULL DEFAULT 'UNIT'")
+                addColumnIfMissing(db, "devis_items", "productType", "TEXT NOT NULL DEFAULT 'UNIT'")
+                addColumnIfMissing(db, "devis_items", "dimensionLength", "REAL")
+                addColumnIfMissing(db, "devis_items", "dimensionWidth", "REAL")
+                addColumnIfMissing(db, "invoice_items", "productType", "TEXT NOT NULL DEFAULT 'UNIT'")
+                addColumnIfMissing(db, "invoice_items", "dimensionLength", "REAL")
+                addColumnIfMissing(db, "invoice_items", "dimensionWidth", "REAL")
+            }
+        }
+
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                // 1. Create categories table
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `categories` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `name` TEXT NOT NULL,
+                        `description` TEXT NOT NULL,
+                        `type` TEXT NOT NULL,
+                        `createdAt` INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+
+                // Seed distinct categories from existing products if categories table is empty
+                db.execSQL(
+                    """
+                    INSERT INTO `categories` (`name`, `description`, `type`, `createdAt`)
+                    SELECT DISTINCT TRIM(`category`), '', 'PRODUCT', CAST(strftime('%s','now') AS INTEGER) * 1000
+                    FROM `products`
+                    WHERE TRIM(`category`) != ''
+                      AND NOT EXISTS (SELECT 1 FROM `categories` WHERE LOWER(TRIM(`categories`.`name`)) = LOWER(TRIM(`products`.`category`)))
+                    """.trimIndent()
+                )
+
+                // 2. Rebuild products table to include categoryId + ForeignKey to categories
+                db.execSQL("PRAGMA foreign_keys=OFF")
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `products_new` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `name` TEXT NOT NULL,
+                        `sku` TEXT NOT NULL,
+                        `categoryId` INTEGER,
+                        `category` TEXT NOT NULL,
+                        `productType` TEXT NOT NULL,
+                        `unit` TEXT NOT NULL,
+                        `vendorId` INTEGER,
+                        `purchasePrice` REAL NOT NULL,
+                        `sellingPrice` REAL NOT NULL,
+                        `stockQuantity` REAL NOT NULL,
+                        `notes` TEXT NOT NULL,
+                        `updatedAt` INTEGER NOT NULL,
+                        FOREIGN KEY(`vendorId`) REFERENCES `vendors`(`id`) ON UPDATE NO ACTION ON DELETE SET NULL,
+                        FOREIGN KEY(`categoryId`) REFERENCES `categories`(`id`) ON UPDATE NO ACTION ON DELETE SET NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    INSERT INTO `products_new` (`id`, `name`, `sku`, `categoryId`, `category`, `productType`, `unit`, `vendorId`, `purchasePrice`, `sellingPrice`, `stockQuantity`, `notes`, `updatedAt`)
+                    SELECT p.`id`, p.`name`, p.`sku`,
+                           (SELECT c.`id` FROM `categories` c WHERE LOWER(TRIM(c.`name`)) = LOWER(TRIM(p.`category`)) LIMIT 1),
+                           p.`category`, p.`productType`, p.`unit`, p.`vendorId`, p.`purchasePrice`, p.`sellingPrice`, p.`stockQuantity`, p.`notes`, p.`updatedAt`
+                    FROM `products` p
+                    """.trimIndent()
+                )
+                db.execSQL("DROP TABLE `products`")
+                db.execSQL("ALTER TABLE `products_new` RENAME TO `products`")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_products_vendorId` ON `products` (`vendorId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_products_categoryId` ON `products` (`categoryId`)")
+
+                // 3. Rebuild product_purchases table to include invoiceId FK + amortization columns
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `product_purchases_new` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `productId` INTEGER,
+                        `vendorId` INTEGER,
+                        `invoiceId` INTEGER,
+                        `jobRef` TEXT NOT NULL,
+                        `itemName` TEXT NOT NULL,
+                        `category` TEXT NOT NULL,
+                        `productType` TEXT NOT NULL,
+                        `unit` TEXT NOT NULL,
+                        `quantity` REAL NOT NULL,
+                        `unitCost` REAL NOT NULL,
+                        `totalCost` REAL NOT NULL,
+                        `purchaseDate` INTEGER NOT NULL,
+                        `isAmortizable` INTEGER NOT NULL,
+                        `usefulLifeMonths` INTEGER NOT NULL,
+                        `salvageValue` REAL NOT NULL,
+                        `notes` TEXT NOT NULL,
+                        FOREIGN KEY(`productId`) REFERENCES `products`(`id`) ON UPDATE NO ACTION ON DELETE SET NULL,
+                        FOREIGN KEY(`vendorId`) REFERENCES `vendors`(`id`) ON UPDATE NO ACTION ON DELETE SET NULL,
+                        FOREIGN KEY(`invoiceId`) REFERENCES `invoices`(`id`) ON UPDATE NO ACTION ON DELETE SET NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    INSERT INTO `product_purchases_new` (`id`, `productId`, `vendorId`, `invoiceId`, `jobRef`, `itemName`, `category`, `productType`, `unit`, `quantity`, `unitCost`, `totalCost`, `purchaseDate`, `isAmortizable`, `usefulLifeMonths`, `salvageValue`, `notes`)
+                    SELECT `id`, `productId`, `vendorId`, NULL, `jobRef`, `itemName`, `category`, `productType`, `unit`, `quantity`, `unitCost`, `totalCost`, `purchaseDate`, 0, 12, 0.0, `notes`
+                    FROM `product_purchases`
+                    """.trimIndent()
+                )
+                db.execSQL("DROP TABLE `product_purchases`")
+                db.execSQL("ALTER TABLE `product_purchases_new` RENAME TO `product_purchases`")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_product_purchases_productId` ON `product_purchases` (`productId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_product_purchases_vendorId` ON `product_purchases` (`vendorId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_product_purchases_invoiceId` ON `product_purchases` (`invoiceId`)")
+                db.execSQL("PRAGMA foreign_keys=ON")
+
+                // 4. Create purchase_orders & purchase_order_items (Bons de commande)
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `purchase_orders` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `orderNumber` TEXT NOT NULL,
+                        `vendorId` INTEGER,
+                        `vendorNameSnapshot` TEXT NOT NULL,
+                        `title` TEXT NOT NULL,
+                        `orderDate` INTEGER NOT NULL,
+                        `expectedDate` INTEGER NOT NULL,
+                        `status` TEXT NOT NULL,
+                        `subtotal` REAL NOT NULL,
+                        `taxRate` REAL NOT NULL,
+                        `taxAmount` REAL NOT NULL,
+                        `grandTotal` REAL NOT NULL,
+                        `notes` TEXT NOT NULL,
+                        FOREIGN KEY(`vendorId`) REFERENCES `vendors`(`id`) ON UPDATE NO ACTION ON DELETE SET NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_purchase_orders_vendorId` ON `purchase_orders` (`vendorId`)")
+
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `purchase_order_items` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `purchaseOrderId` INTEGER NOT NULL,
+                        `productId` INTEGER,
+                        `productType` TEXT NOT NULL,
+                        `description` TEXT NOT NULL,
+                        `unit` TEXT NOT NULL,
+                        `dimensionLength` REAL,
+                        `dimensionWidth` REAL,
+                        `quantity` REAL NOT NULL,
+                        `unitCost` REAL NOT NULL,
+                        `lineTotal` REAL NOT NULL,
+                        FOREIGN KEY(`purchaseOrderId`) REFERENCES `purchase_orders`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE,
+                        FOREIGN KEY(`productId`) REFERENCES `products`(`id`) ON UPDATE NO ACTION ON DELETE SET NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_purchase_order_items_purchaseOrderId` ON `purchase_order_items` (`purchaseOrderId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_purchase_order_items_productId` ON `purchase_order_items` (`productId`)")
+
+                // 5. Create delivery_notes & delivery_note_items (Bons de livraison / BL)
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `delivery_notes` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `blNumber` TEXT NOT NULL,
+                        `customerId` INTEGER,
+                        `customerNameSnapshot` TEXT NOT NULL,
+                        `devisId` INTEGER,
+                        `invoiceId` INTEGER,
+                        `title` TEXT NOT NULL,
+                        `deliveryDate` INTEGER NOT NULL,
+                        `deliveryAddress` TEXT NOT NULL,
+                        `status` TEXT NOT NULL,
+                        `notes` TEXT NOT NULL,
+                        FOREIGN KEY(`customerId`) REFERENCES `customers`(`id`) ON UPDATE NO ACTION ON DELETE SET NULL,
+                        FOREIGN KEY(`devisId`) REFERENCES `devis`(`id`) ON UPDATE NO ACTION ON DELETE SET NULL,
+                        FOREIGN KEY(`invoiceId`) REFERENCES `invoices`(`id`) ON UPDATE NO ACTION ON DELETE SET NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_delivery_notes_customerId` ON `delivery_notes` (`customerId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_delivery_notes_devisId` ON `delivery_notes` (`devisId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_delivery_notes_invoiceId` ON `delivery_notes` (`invoiceId`)")
+
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `delivery_note_items` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `deliveryNoteId` INTEGER NOT NULL,
+                        `productId` INTEGER,
+                        `productType` TEXT NOT NULL,
+                        `description` TEXT NOT NULL,
+                        `unit` TEXT NOT NULL,
+                        `dimensionLength` REAL,
+                        `dimensionWidth` REAL,
+                        `quantity` REAL NOT NULL,
+                        `unitPrice` REAL NOT NULL,
+                        `lineTotal` REAL NOT NULL,
+                        FOREIGN KEY(`deliveryNoteId`) REFERENCES `delivery_notes`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE,
+                        FOREIGN KEY(`productId`) REFERENCES `products`(`id`) ON UPDATE NO ACTION ON DELETE SET NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_delivery_note_items_deliveryNoteId` ON `delivery_note_items` (`deliveryNoteId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_delivery_note_items_productId` ON `delivery_note_items` (`productId`)")
             }
         }
 
@@ -88,8 +324,8 @@ abstract class KhedemtiDatabase : RoomDatabase() {
                     KhedemtiDatabase::class.java,
                     "khedemti.db"
                 )
-                    .setJournalMode(JournalMode.TRUNCATE)
-                    .addMigrations(MIGRATION_1_2)
+                    .setJournalMode(JournalMode.AUTOMATIC)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                     .fallbackToDestructiveMigration()
                     .build()
                     .also { INSTANCE = it }
@@ -105,9 +341,21 @@ object DemoDataSeeder {
     }
 
     suspend fun seedSampleData(db: KhedemtiDatabase) {
+        db.withTransaction {
+            seedSampleDataInternal(db)
+        }
+    }
+
+    private suspend fun seedSampleDataInternal(db: KhedemtiDatabase) {
         val now = System.currentTimeMillis()
         val dayMs = 24L * 60 * 60 * 1000
         val today = LocalDate.now()
+
+        val catPlomberie = db.categoryDao().insert(CategoryEntity(name = "Plomberie", description = "Tuyauterie, sanitaire et raccords", type = CategoryType.PRODUCT))
+        val catPeinture = db.categoryDao().insert(CategoryEntity(name = "Peinture", description = "Peintures murales, enduits et primaires", type = CategoryType.PRODUCT))
+        val catDecoration = db.categoryDao().insert(CategoryEntity(name = "Décoration", description = "Placo, stucco et revêtements", type = CategoryType.PRODUCT))
+        val catQuincaillerie = db.categoryDao().insert(CategoryEntity(name = "Quincaillerie", description = "Visserie, mastics et consommables", type = CategoryType.PRODUCT))
+        db.categoryDao().insert(CategoryEntity(name = "Outillage & Équipement", description = "Matériel amortissable de chantier", type = CategoryType.PRODUCT))
 
         db.companyProfileDao().upsert(
             CompanyProfileEntity(
@@ -194,6 +442,7 @@ object DemoDataSeeder {
             ProductEntity(
                 name = "Installation Plomberie Multicouche Ø16",
                 sku = "PLB-MC16",
+                categoryId = catPlomberie,
                 category = "Plomberie",
                 productType = ProductType.LENGTH,
                 unit = "m",
@@ -207,6 +456,7 @@ object DemoDataSeeder {
             ProductEntity(
                 name = "Mitigeur Douche Chromé Pro",
                 sku = "PLB-MIT01",
+                categoryId = catPlomberie,
                 category = "Plomberie",
                 productType = ProductType.UNIT,
                 unit = "pcs",
@@ -220,6 +470,7 @@ object DemoDataSeeder {
             ProductEntity(
                 name = "Peinture Murale Satinée (Aire murs)",
                 sku = "PNT-MUR-M2",
+                categoryId = catPeinture,
                 category = "Peinture",
                 productType = ProductType.AREA,
                 unit = "m²",
@@ -233,6 +484,7 @@ object DemoDataSeeder {
             ProductEntity(
                 name = "Installation Placo BA13 (Aire plafond/cloison)",
                 sku = "PLC-BA13-M2",
+                categoryId = catDecoration,
                 category = "Décoration",
                 productType = ProductType.AREA,
                 unit = "m²",
@@ -603,6 +855,110 @@ object DemoDataSeeder {
                 priority = TaskPriority.LOW,
                 status = TaskStatus.COMPLETED,
                 colorTag = 0
+            )
+        )
+
+        // Sample amortizable equipment purchase (amortissement matériel)
+        db.productPurchaseDao().insert(
+            ProductPurchaseEntity(
+                vendorId = v3,
+                invoiceId = inv1Id,
+                jobRef = "EQUIP-2026",
+                itemName = "Perforateur & Sertisseuse Multicouche Pro",
+                category = "Outillage & Équipement",
+                productType = ProductType.UNIT,
+                unit = "pcs",
+                quantity = 1.0,
+                unitCost = 48000.0,
+                totalCost = 48000.0,
+                purchaseDate = now - 90L * dayMs,
+                isAmortizable = true,
+                usefulLifeMonths = 24,
+                salvageValue = 4800.0,
+                notes = "Outillage professionnel amorti sur 24 mois"
+            )
+        )
+
+        // Sample Bon de commande (BC)
+        val bc1Id = db.purchaseOrderDao().insertOrder(
+            PurchaseOrderEntity(
+                orderNumber = "BC-2026-001",
+                vendorId = v1,
+                vendorNameSnapshot = "EURL Sanitaire El-Bahdja",
+                title = "Réapprovisionnement multicouche & mitigeurs",
+                orderDate = now - 2L * dayMs,
+                expectedDate = now + 3L * dayMs,
+                status = PurchaseOrderStatus.SENT,
+                subtotal = 29000.0,
+                taxRate = 0.0,
+                taxAmount = 0.0,
+                grandTotal = 29000.0,
+                notes = "Livraison dépôt Hydra"
+            )
+        )
+        db.purchaseOrderDao().insertItems(
+            listOf(
+                PurchaseOrderItemEntity(
+                    purchaseOrderId = bc1Id,
+                    productId = p1,
+                    productType = ProductType.LENGTH,
+                    description = "Installation Plomberie Multicouche Ø16",
+                    unit = "m",
+                    dimensionLength = 100.0,
+                    quantity = 100.0,
+                    unitCost = 160.0,
+                    lineTotal = 16000.0
+                ),
+                PurchaseOrderItemEntity(
+                    purchaseOrderId = bc1Id,
+                    productId = p2,
+                    productType = ProductType.UNIT,
+                    description = "Mitigeur Douche Chromé Pro",
+                    unit = "pcs",
+                    quantity = 2.0,
+                    unitCost = 6500.0,
+                    lineTotal = 13000.0
+                )
+            )
+        )
+
+        // Sample Bon de livraison (BL)
+        val bl1Id = db.deliveryNoteDao().insertDeliveryNote(
+            DeliveryNoteEntity(
+                blNumber = "BL-2026-001",
+                customerId = c1,
+                customerNameSnapshot = "M. Ahmed Mansouri",
+                invoiceId = inv1Id,
+                title = "Livraison matériel SDB Mansouri",
+                deliveryDate = now - 5L * dayMs,
+                deliveryAddress = "Cité 1200 Logts, Bt B4, Bab Ezzouar",
+                status = DeliveryNoteStatus.DELIVERED,
+                notes = "Réceptionné sur chantier"
+            )
+        )
+        db.deliveryNoteDao().insertItems(
+            listOf(
+                DeliveryNoteItemEntity(
+                    deliveryNoteId = bl1Id,
+                    productId = p1,
+                    productType = ProductType.LENGTH,
+                    description = "Installation Plomberie Multicouche Ø16",
+                    unit = "m",
+                    dimensionLength = 25.0,
+                    quantity = 25.0,
+                    unitPrice = 240.0,
+                    lineTotal = 6000.0
+                ),
+                DeliveryNoteItemEntity(
+                    deliveryNoteId = bl1Id,
+                    productId = p2,
+                    productType = ProductType.UNIT,
+                    description = "Mitigeur Douche Chromé Pro",
+                    unit = "pcs",
+                    quantity = 1.0,
+                    unitPrice = 9200.0,
+                    lineTotal = 9200.0
+                )
             )
         )
     }

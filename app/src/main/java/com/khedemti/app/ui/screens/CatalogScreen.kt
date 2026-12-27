@@ -18,6 +18,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Category
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Inventory2
@@ -31,6 +32,7 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.ScrollableTabRow
@@ -45,11 +47,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.khedemti.app.data.entity.CategoryEntity
+import com.khedemti.app.data.entity.CategoryType
 import com.khedemti.app.data.entity.CustomerEntity
+import com.khedemti.app.data.entity.InvoiceWithDetails
 import com.khedemti.app.data.entity.ProductEntity
 import com.khedemti.app.data.entity.ProductPurchaseEntity
 import com.khedemti.app.data.entity.VendorEntity
@@ -75,16 +81,19 @@ fun CatalogScreen(
     onSaveCustomer: (CustomerEntity) -> Unit,
     onDeleteCustomer: (CustomerEntity) -> Unit,
     onSaveVendor: (VendorEntity) -> Unit,
-    onDeleteVendor: (VendorEntity) -> Unit
+    onDeleteVendor: (VendorEntity) -> Unit,
+    onSaveCategory: (CategoryEntity) -> Unit = {},
+    onDeleteCategory: (CategoryEntity) -> Unit = {}
 ) {
     val s = LocalAppStrings.current
     val currency = state.company.currencySymbol
-    var selectedTab by remember(initialTab) { mutableIntStateOf(initialTab.coerceIn(0, 3)) }
+    var selectedTab by remember(initialTab) { mutableIntStateOf(initialTab.coerceIn(0, 4)) }
     var searchQuery by remember { mutableStateOf("") }
 
     var editingProduct by remember { mutableStateOf<ProductEntity?>(null) }
     var showProductDialog by remember { mutableStateOf(false) }
 
+    var editingPurchase by remember { mutableStateOf<ProductPurchaseEntity?>(null) }
     var showPurchaseDialog by remember { mutableStateOf(false) }
 
     var editingCustomer by remember { mutableStateOf<CustomerEntity?>(null) }
@@ -92,6 +101,9 @@ fun CatalogScreen(
 
     var editingVendor by remember { mutableStateOf<VendorEntity?>(null) }
     var showVendorDialog by remember { mutableStateOf(false) }
+
+    var editingCategory by remember { mutableStateOf<CategoryEntity?>(null) }
+    var showCategoryDialog by remember { mutableStateOf(false) }
 
     var pendingDeleteLabel by remember { mutableStateOf<String?>(null) }
     var pendingDeleteAction by remember { mutableStateOf<(() -> Unit)?>(null) }
@@ -106,7 +118,7 @@ fun CatalogScreen(
                 contentColor = KhedemtiColors.Navy,
                 edgePadding = 12.dp
             ) {
-                listOf(s.tabProducts, s.tabPurchases, s.tabCustomers, s.tabVendors).forEachIndexed { idx, title ->
+                listOf(s.tabProducts, s.tabPurchases, s.tabCustomers, s.tabVendors, s.tabCategories).forEachIndexed { idx, title ->
                     Tab(
                         selected = selectedTab == idx,
                         onClick = {
@@ -281,47 +293,88 @@ fun CatalogScreen(
                             ) {
                                 items(filtered, key = { it.id }) { purchase ->
                                     val vendorName = purchase.vendorId?.let { vendorMap[it]?.name }
+                                    val amort = if (purchase.isAmortizable) {
+                                        CostCalculator.calculatePurchaseAmortization(purchase)
+                                    } else null
                                     Card(
                                         shape = RoundedCornerShape(14.dp),
                                         colors = CardDefaults.cardColors(containerColor = Color.White),
                                         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
                                     ) {
-                                        Row(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .padding(14.dp),
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            Column(modifier = Modifier.weight(1f)) {
-                                                Text(purchase.itemName, style = MaterialTheme.typography.titleSmall)
-                                                Text(
-                                                    listOf(
-                                                        Formatters.dateMillis(purchase.purchaseDate),
-                                                        vendorName,
-                                                        purchase.jobRef
-                                                    ).filterNotNull().filter { it.isNotBlank() }.joinToString(" • "),
-                                                    style = MaterialTheme.typography.bodySmall,
-                                                    color = KhedemtiColors.TextSecondary
-                                                )
-                                                Text(
-                                                    "${Formatters.number(purchase.quantity)} ${purchase.unit} × ${Formatters.money(purchase.unitCost, currency)}",
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    color = KhedemtiColors.TextSecondary
-                                                )
-                                            }
-                                            Column(horizontalAlignment = Alignment.End) {
-                                                Text(
-                                                    Formatters.money(purchase.totalCost, currency),
-                                                    style = MaterialTheme.typography.titleSmall,
-                                                    fontWeight = FontWeight.Bold,
-                                                    color = KhedemtiColors.Crimson
-                                                )
-                                                IconButton(onClick = {
-                                                    pendingDeleteLabel = purchase.itemName
-                                                    pendingDeleteAction = { onDeletePurchase(purchase) }
-                                                }) {
-                                                    Icon(Icons.Default.Delete, contentDescription = s.delete, tint = KhedemtiColors.Crimson)
+                                        Column(modifier = Modifier.padding(14.dp)) {
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Column(modifier = Modifier.weight(1f)) {
+                                                    Text(purchase.itemName, style = MaterialTheme.typography.titleSmall)
+                                                    Text(
+                                                        listOf(
+                                                            Formatters.dateMillis(purchase.purchaseDate),
+                                                            vendorName,
+                                                            purchase.jobRef
+                                                        ).filterNotNull().filter { it.isNotBlank() }.joinToString(" • "),
+                                                        style = MaterialTheme.typography.bodySmall,
+                                                        color = KhedemtiColors.TextSecondary
+                                                    )
+                                                    Text(
+                                                        "${Formatters.number(purchase.quantity)} ${purchase.unit} × ${Formatters.money(purchase.unitCost, currency)}",
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = KhedemtiColors.TextSecondary
+                                                    )
                                                 }
+                                                Column(horizontalAlignment = Alignment.End) {
+                                                    Text(
+                                                        Formatters.money(purchase.totalCost, currency),
+                                                        style = MaterialTheme.typography.titleSmall,
+                                                        fontWeight = FontWeight.Bold,
+                                                        color = KhedemtiColors.Crimson
+                                                    )
+                                                    Row {
+                                                        IconButton(onClick = {
+                                                            editingPurchase = purchase
+                                                            showPurchaseDialog = true
+                                                        }) {
+                                                            Icon(Icons.Default.Edit, contentDescription = s.edit, tint = KhedemtiColors.Navy)
+                                                        }
+                                                        IconButton(onClick = {
+                                                            pendingDeleteLabel = purchase.itemName
+                                                            pendingDeleteAction = { onDeletePurchase(purchase) }
+                                                        }) {
+                                                            Icon(Icons.Default.Delete, contentDescription = s.delete, tint = KhedemtiColors.Crimson)
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                            if (amort != null) {
+                                                Spacer(modifier = Modifier.height(6.dp))
+                                                Row(
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                                    verticalAlignment = Alignment.CenterVertically
+                                                ) {
+                                                    StatusPill(
+                                                        text = "${s.monthlyAmortization}: ${Formatters.money(amort.monthlyAmortization, currency)}",
+                                                        containerColor = KhedemtiColors.IndigoContainer,
+                                                        contentColor = KhedemtiColors.Indigo
+                                                    )
+                                                    Text(
+                                                        "${s.netBookValue}: ${Formatters.money(amort.netBookValue, currency)}",
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = KhedemtiColors.Navy,
+                                                        fontWeight = FontWeight.SemiBold
+                                                    )
+                                                }
+                                                Spacer(modifier = Modifier.height(4.dp))
+                                                LinearProgressIndicator(
+                                                    progress = { amort.progressFraction },
+                                                    color = KhedemtiColors.Indigo,
+                                                    trackColor = KhedemtiColors.BorderLight,
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .height(6.dp)
+                                                        .clip(RoundedCornerShape(3.dp))
+                                                )
                                             }
                                         }
                                     }
@@ -461,6 +514,57 @@ fun CatalogScreen(
                         }
                     }
                 }
+                4 -> {
+                    val filtered = remember(state.categories, searchQuery) {
+                        state.categories.filter {
+                            searchQuery.isBlank() ||
+                                it.name.contains(searchQuery, ignoreCase = true) ||
+                                it.description.contains(searchQuery, ignoreCase = true)
+                        }
+                    }
+                    if (filtered.isEmpty()) {
+                        EmptyStateBox(Icons.Default.Category, s.noDataYet)
+                    } else {
+                        LazyColumn(
+                            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 88.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            items(filtered, key = { it.id }) { cat ->
+                                Card(
+                                    shape = RoundedCornerShape(14.dp),
+                                    colors = CardDefaults.cardColors(containerColor = Color.White),
+                                    elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(14.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(cat.name, style = MaterialTheme.typography.titleSmall)
+                                            if (cat.description.isNotBlank()) {
+                                                Text(cat.description, style = MaterialTheme.typography.bodySmall, color = KhedemtiColors.TextSecondary)
+                                            }
+                                        }
+                                        IconButton(onClick = {
+                                            editingCategory = cat
+                                            showCategoryDialog = true
+                                        }) {
+                                            Icon(Icons.Default.Edit, contentDescription = s.edit, tint = KhedemtiColors.Navy)
+                                        }
+                                        IconButton(onClick = {
+                                            pendingDeleteLabel = cat.name
+                                            pendingDeleteAction = { onDeleteCategory(cat) }
+                                        }) {
+                                            Icon(Icons.Default.Delete, contentDescription = s.delete, tint = KhedemtiColors.Crimson)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
 
@@ -471,7 +575,10 @@ fun CatalogScreen(
                         editingProduct = null
                         showProductDialog = true
                     }
-                    1 -> showPurchaseDialog = true
+                    1 -> {
+                        editingPurchase = null
+                        showPurchaseDialog = true
+                    }
                     2 -> {
                         editingCustomer = null
                         showCustomerDialog = true
@@ -479,6 +586,10 @@ fun CatalogScreen(
                     3 -> {
                         editingVendor = null
                         showVendorDialog = true
+                    }
+                    4 -> {
+                        editingCategory = null
+                        showCategoryDialog = true
                     }
                 }
             },
@@ -495,6 +606,7 @@ fun CatalogScreen(
     if (showProductDialog) {
         ProductEditorDialog(
             initial = editingProduct,
+            categories = state.categories,
             vendors = state.vendors,
             currency = currency,
             onSave = {
@@ -507,14 +619,27 @@ fun CatalogScreen(
 
     if (showPurchaseDialog) {
         PurchaseEditorDialog(
+            initial = editingPurchase,
             products = state.products,
             vendors = state.vendors,
+            invoices = state.invoices,
             currency = currency,
             onSave = { purchase, updateStock ->
                 onSavePurchase(purchase, updateStock)
                 showPurchaseDialog = false
             },
             onDismiss = { showPurchaseDialog = false }
+        )
+    }
+
+    if (showCategoryDialog) {
+        CategoryEditorDialog(
+            initial = editingCategory,
+            onSave = {
+                onSaveCategory(it)
+                showCategoryDialog = false
+            },
+            onDismiss = { showCategoryDialog = false }
         )
     }
 
@@ -559,6 +684,7 @@ fun CatalogScreen(
 @Composable
 private fun ProductEditorDialog(
     initial: ProductEntity?,
+    categories: List<CategoryEntity>,
     vendors: List<VendorEntity>,
     currency: String,
     onSave: (ProductEntity) -> Unit,
@@ -567,7 +693,13 @@ private fun ProductEditorDialog(
     val s = LocalAppStrings.current
     var name by remember { mutableStateOf(initial?.name ?: "") }
     var sku by remember { mutableStateOf(initial?.sku ?: "") }
-    var category by remember { mutableStateOf(initial?.category ?: "Plomberie") }
+    var selectedCategory by remember {
+        mutableStateOf(
+            categories.firstOrNull { it.id == initial?.categoryId }
+                ?: categories.firstOrNull { it.name.equals(initial?.category, ignoreCase = true) }
+        )
+    }
+    var category by remember { mutableStateOf(initial?.category ?: selectedCategory?.name ?: "Plomberie") }
     var productType by remember { mutableStateOf(initial?.productType ?: com.khedemti.app.data.entity.ProductType.UNIT) }
     var unit by remember { mutableStateOf(initial?.unit ?: "pcs") }
     var purchasePrice by remember { mutableStateOf(initial?.purchasePrice?.toString() ?: "") }
@@ -600,6 +732,18 @@ private fun ProductEditorDialog(
                         unit = com.khedemti.app.data.entity.ProductType.defaultUnit(newType)
                     }
                 )
+                if (categories.isNotEmpty()) {
+                    SimpleDropdownSelector(
+                        label = s.tabCategories,
+                        options = categories,
+                        selectedOption = selectedCategory,
+                        optionLabel = { it.name },
+                        onSelect = { cat ->
+                            selectedCategory = cat
+                            category = cat.name
+                        }
+                    )
+                }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(value = category, onValueChange = { category = it }, label = { Text(s.category) }, modifier = Modifier.weight(1f))
                     OutlinedTextField(value = unit, onValueChange = { unit = it }, label = { Text(s.unit) }, modifier = Modifier.weight(0.7f))
@@ -668,6 +812,7 @@ private fun ProductEditorDialog(
                                 id = initial?.id ?: 0,
                                 name = name.trim(),
                                 sku = sku.trim(),
+                                categoryId = selectedCategory?.id,
                                 category = category.trim().ifBlank { "Matériaux" },
                                 productType = productType,
                                 unit = unit.trim().ifBlank { com.khedemti.app.data.entity.ProductType.defaultUnit(productType) },
@@ -688,31 +833,40 @@ private fun ProductEditorDialog(
 
 @Composable
 private fun PurchaseEditorDialog(
+    initial: ProductPurchaseEntity?,
     products: List<ProductEntity>,
     vendors: List<VendorEntity>,
+    invoices: List<InvoiceWithDetails>,
     currency: String,
     onSave: (ProductPurchaseEntity, Boolean) -> Unit,
     onDismiss: () -> Unit
 ) {
     val s = LocalAppStrings.current
-    var selectedProduct by remember { mutableStateOf<ProductEntity?>(null) }
-    var selectedVendor by remember { mutableStateOf<VendorEntity?>(null) }
-    var itemName by remember { mutableStateOf("") }
-    var category by remember { mutableStateOf("Matériaux") }
-    var unit by remember { mutableStateOf("pcs") }
-    var quantity by remember { mutableStateOf("1") }
-    var unitCost by remember { mutableStateOf("") }
-    var jobRef by remember { mutableStateOf("") }
-    var notes by remember { mutableStateOf("") }
-    var updateStock by remember { mutableStateOf(true) }
+    var selectedProduct by remember { mutableStateOf(products.firstOrNull { it.id == initial?.productId }) }
+    var selectedVendor by remember { mutableStateOf(vendors.firstOrNull { it.id == initial?.vendorId }) }
+    var selectedInvoice by remember { mutableStateOf(invoices.firstOrNull { it.invoice.id == initial?.invoiceId }) }
+    var itemName by remember { mutableStateOf(initial?.itemName ?: "") }
+    var category by remember { mutableStateOf(initial?.category ?: "Matériaux") }
+    var unit by remember { mutableStateOf(initial?.unit ?: "pcs") }
+    var quantity by remember { mutableStateOf(initial?.quantity?.toString() ?: "1") }
+    var unitCost by remember { mutableStateOf(initial?.unitCost?.toString() ?: "") }
+    var jobRef by remember { mutableStateOf(initial?.jobRef ?: "") }
+    var notes by remember { mutableStateOf(initial?.notes ?: "") }
+    var updateStock by remember { mutableStateOf(initial == null) }
+    var isAmortizable by remember { mutableStateOf(initial?.isAmortizable ?: false) }
+    var usefulLifeMonths by remember { mutableStateOf((initial?.usefulLifeMonths ?: 12).toString()) }
+    var salvageValue by remember { mutableStateOf((initial?.salvageValue ?: 0.0).toString()) }
 
     val qtyVal = quantity.toDoubleOrNull() ?: 0.0
     val costVal = unitCost.toDoubleOrNull() ?: 0.0
     val total = CostCalculator.roundCurrency(qtyVal * costVal)
+    val lifeVal = (usefulLifeMonths.toIntOrNull() ?: 12).coerceAtLeast(1)
+    val salvageVal = (salvageValue.toDoubleOrNull() ?: 0.0).coerceIn(0.0, total)
+    val monthlyPreview = CostCalculator.roundCurrency((total - salvageVal).coerceAtLeast(0.0) / lifeVal.toDouble())
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(s.addPurchase) },
+        title = { Text(if (initial == null) s.addPurchase else s.edit) },
         text = {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
@@ -742,6 +896,20 @@ private fun PurchaseEditorDialog(
                         selectedOption = selectedVendor,
                         optionLabel = { it.name },
                         onSelect = { selectedVendor = it }
+                    )
+                }
+                if (invoices.isNotEmpty()) {
+                    SimpleDropdownSelector(
+                        label = s.linkedInvoiceOptional,
+                        options = listOf<InvoiceWithDetails?>(null) + invoices,
+                        selectedOption = selectedInvoice,
+                        optionLabel = { inv ->
+                            inv?.let { "${it.invoice.invoiceNumber} - ${it.invoice.customerNameSnapshot}" } ?: s.noLinkedInvoice
+                        },
+                        onSelect = { inv ->
+                            selectedInvoice = inv
+                            if (inv != null && jobRef.isBlank()) jobRef = inv.invoice.invoiceNumber
+                        }
                     )
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -779,9 +947,50 @@ private fun PurchaseEditorDialog(
                         )
                     }
                 }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(checked = isAmortizable, onCheckedChange = { isAmortizable = it })
+                    Text(s.isAmortizableMaterial, style = MaterialTheme.typography.bodySmall)
+                }
+                if (isAmortizable) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(
+                            value = usefulLifeMonths,
+                            onValueChange = { usefulLifeMonths = it },
+                            label = { Text(s.usefulLifeMonths) },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            modifier = Modifier.weight(1f)
+                        )
+                        OutlinedTextField(
+                            value = salvageValue,
+                            onValueChange = { salvageValue = it },
+                            label = { Text(s.salvageValue) },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                    Card(
+                        shape = RoundedCornerShape(10.dp),
+                        colors = CardDefaults.cardColors(containerColor = KhedemtiColors.IndigoContainer)
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(10.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(s.monthlyAmortization, style = MaterialTheme.typography.labelMedium, color = KhedemtiColors.Indigo)
+                            Text(
+                                Formatters.money(monthlyPreview, currency),
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = KhedemtiColors.Indigo
+                            )
+                        }
+                    }
+                }
                 OutlinedTextField(value = jobRef, onValueChange = { jobRef = it }, label = { Text(s.jobReference) }, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(value = notes, onValueChange = { notes = it }, label = { Text(s.notes) }, modifier = Modifier.fillMaxWidth())
-                if (selectedProduct != null) {
+                if (initial == null && selectedProduct != null) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Checkbox(checked = updateStock, onCheckedChange = { updateStock = it })
                         Text(s.updateStockOnBuy, style = MaterialTheme.typography.bodySmall)
@@ -795,15 +1004,22 @@ private fun PurchaseEditorDialog(
                     if (itemName.isNotBlank() && qtyVal > 0) {
                         onSave(
                             ProductPurchaseEntity(
+                                id = initial?.id ?: 0,
                                 productId = selectedProduct?.id,
                                 vendorId = selectedVendor?.id,
+                                invoiceId = selectedInvoice?.invoice?.id,
                                 jobRef = jobRef.trim(),
                                 itemName = itemName.trim(),
                                 category = category.trim(),
+                                productType = selectedProduct?.productType ?: initial?.productType ?: com.khedemti.app.data.entity.ProductType.UNIT,
                                 unit = unit.trim(),
                                 quantity = qtyVal,
                                 unitCost = costVal,
                                 totalCost = total,
+                                purchaseDate = initial?.purchaseDate ?: System.currentTimeMillis(),
+                                isAmortizable = isAmortizable,
+                                usefulLifeMonths = lifeVal,
+                                salvageValue = salvageVal,
                                 notes = notes.trim()
                             ),
                             updateStock
@@ -811,6 +1027,44 @@ private fun PurchaseEditorDialog(
                     }
                 }
             ) { Text(s.save, fontWeight = FontWeight.Bold) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(s.cancel) } }
+    )
+}
+
+@Composable
+private fun CategoryEditorDialog(
+    initial: CategoryEntity?,
+    onSave: (CategoryEntity) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val s = LocalAppStrings.current
+    var name by remember { mutableStateOf(initial?.name ?: "") }
+    var description by remember { mutableStateOf(initial?.description ?: "") }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(if (initial == null) s.addCategory else s.editCategory) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text(s.category) }, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = description, onValueChange = { description = it }, label = { Text(s.description) }, modifier = Modifier.fillMaxWidth())
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                if (name.isNotBlank()) {
+                    onSave(
+                        CategoryEntity(
+                            id = initial?.id ?: 0,
+                            name = name.trim(),
+                            description = description.trim(),
+                            type = initial?.type ?: CategoryType.PRODUCT,
+                            createdAt = initial?.createdAt ?: System.currentTimeMillis()
+                        )
+                    )
+                }
+            }) { Text(s.save, fontWeight = FontWeight.Bold) }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text(s.cancel) } }
     )

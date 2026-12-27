@@ -15,6 +15,7 @@ import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -39,6 +40,7 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.khedemti.app.data.repository.DeleteBlockReason
 import com.khedemti.app.security.AuthManager
 import com.khedemti.app.ui.i18n.AppLanguage
 import com.khedemti.app.ui.i18n.LocalAppStrings
@@ -74,6 +76,7 @@ class MainActivity : ComponentActivity() {
 fun KhedemtiRoot(viewModel: KhedemtiViewModel) {
     val context = LocalContext.current
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val deleteBlocked by viewModel.deleteBlockedEvent.collectAsStateWithLifecycle()
     val strings = remember(state.language) { stringsForLanguage(state.language) }
     val layoutDirection = if (state.language.isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr
 
@@ -119,9 +122,23 @@ fun KhedemtiRoot(viewModel: KhedemtiViewModel) {
                 }
 
                 showSettings -> {
+                    val dbCounts = listOf(
+                        strings.tabCustomers to state.customers.size,
+                        strings.tabVendors to state.vendors.size,
+                        strings.tabCategories to state.categories.size,
+                        strings.tabProducts to state.products.size,
+                        strings.tabPurchases to state.purchases.size,
+                        strings.tabDevis to state.devisList.size,
+                        strings.tabInvoices to state.invoices.size,
+                        strings.tabDeliveryNotes to state.deliveryNotes.size,
+                        strings.tabPurchaseOrders to state.purchaseOrders.size,
+                        strings.tabPayments to state.payments.size,
+                        strings.navCalendar to state.tasks.size
+                    )
                     CompanySettingsScreen(
                         company = state.company,
                         currentLanguage = state.language,
+                        dbTableCounts = dbCounts,
                         onSelectLanguage = viewModel::setLanguage,
                         onSaveCompany = viewModel::saveCompanyProfile,
                         onOpenBackup = { backupSecurityTab = 0 },
@@ -256,7 +273,12 @@ fun KhedemtiRoot(viewModel: KhedemtiViewModel) {
                                     onSaveDirectInvoice = viewModel::saveDirectInvoice,
                                     onDeleteInvoice = viewModel::deleteInvoice,
                                     onAddPayment = viewModel::addPayment,
-                                    onDeletePayment = viewModel::deletePayment
+                                    onDeletePayment = viewModel::deletePayment,
+                                    onSavePurchaseOrder = viewModel::savePurchaseOrder,
+                                    onDeletePurchaseOrder = viewModel::deletePurchaseOrder,
+                                    onSaveDeliveryNote = viewModel::saveDeliveryNote,
+                                    onCreateDeliveryNoteFromInvoice = viewModel::createDeliveryNoteFromInvoice,
+                                    onDeleteDeliveryNote = viewModel::deleteDeliveryNote
                                 )
 
                                 3 -> CatalogScreen(
@@ -269,7 +291,9 @@ fun KhedemtiRoot(viewModel: KhedemtiViewModel) {
                                     onSaveCustomer = viewModel::saveCustomer,
                                     onDeleteCustomer = viewModel::deleteCustomer,
                                     onSaveVendor = viewModel::saveVendor,
-                                    onDeleteVendor = viewModel::deleteVendor
+                                    onDeleteVendor = viewModel::deleteVendor,
+                                    onSaveCategory = viewModel::saveCategory,
+                                    onDeleteCategory = viewModel::deleteCategory
                                 )
 
                                 4 -> ReportsScreen(state = state)
@@ -277,6 +301,27 @@ fun KhedemtiRoot(viewModel: KhedemtiViewModel) {
                         }
                     }
                 }
+            }
+
+            deleteBlocked?.let { blocked ->
+                val message = when (blocked.reason) {
+                    DeleteBlockReason.CUSTOMER_IN_USE -> strings.deleteBlockedCustomer
+                    DeleteBlockReason.VENDOR_IN_USE -> strings.deleteBlockedVendor
+                    DeleteBlockReason.PRODUCT_IN_USE -> strings.deleteBlockedProduct
+                    DeleteBlockReason.CATEGORY_IN_USE -> strings.deleteBlockedCategory
+                    DeleteBlockReason.DEVIS_IN_USE -> strings.deleteBlockedDevis
+                    DeleteBlockReason.INVOICE_IN_USE -> strings.deleteBlockedInvoice
+                }
+                AlertDialog(
+                    onDismissRequest = viewModel::clearDeleteBlockedEvent,
+                    title = { Text(strings.deleteBlockedTitle, fontWeight = FontWeight.Bold, color = KhedemtiColors.Crimson) },
+                    text = { Text("$message (${blocked.usageCount})") },
+                    confirmButton = {
+                        TextButton(onClick = viewModel::clearDeleteBlockedEvent) {
+                            Text(strings.close, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                )
             }
         }
     }

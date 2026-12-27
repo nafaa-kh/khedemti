@@ -277,15 +277,61 @@ fun ReportsScreen(state: KhedemtiUiState) {
             }
         }
 
-        // Job Profitability List
+        // Material Amortization Breakdown
+        item {
+            val amortSummary = remember(state.purchases) {
+                CostCalculator.buildAmortizationSummary(state.purchases)
+            }
+            Card(
+                shape = RoundedCornerShape(16.dp),
+                colors = CardDefaults.cardColors(containerColor = Color.White),
+                elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+            ) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(s.amortizationTitle, style = MaterialTheme.typography.titleMedium)
+                    ReportLine(s.monthlyAmortization, Formatters.money(amortSummary.totalMonthlyAmortization, currency), valueColor = KhedemtiColors.Indigo)
+                    ReportLine(s.accumulatedAmortization, Formatters.money(amortSummary.totalAccumulatedAmortization, currency), valueColor = KhedemtiColors.Amber)
+                    ReportLine(s.netBookValue, Formatters.money(amortSummary.totalNetBookValue, currency), bold = true, valueColor = KhedemtiColors.Navy)
+                    if (amortSummary.items.isNotEmpty()) {
+                        HorizontalDivider(color = KhedemtiColors.BorderLight)
+                        amortSummary.items.forEach { item ->
+                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                    Text(item.itemName, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                                    Text(
+                                        "${Formatters.money(item.monthlyAmortization, currency)}/m",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = KhedemtiColors.Indigo
+                                    )
+                                }
+                                LinearProgressIndicator(
+                                    progress = { item.progressFraction },
+                                    color = KhedemtiColors.Indigo,
+                                    trackColor = KhedemtiColors.BorderLight,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(6.dp)
+                                        .clip(RoundedCornerShape(4.dp))
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Job Profitability & Invoice Cost Analysis List
         if (filteredInvoices.isNotEmpty()) {
             item {
-                Text(s.jobProfitability, style = MaterialTheme.typography.titleMedium)
+                Text(s.invoiceCostAnalysis, style = MaterialTheme.typography.titleMedium)
             }
             items(filteredInvoices, key = { it.invoice.id }) { details ->
                 val inv = details.invoice
-                val jobCost = inv.materialsCost + inv.extraExpenses
-                val jobBenefit = inv.subtotal - jobCost
+                val breakdown = CostCalculator.calculateInvoiceCostBreakdown(
+                    invoiceWithDetails = details,
+                    purchases = state.purchases,
+                    totalInvoiceCount = state.invoices.size.coerceAtLeast(1)
+                )
                 val st = CostCalculator.computeInvoiceStatus(inv.grandTotal, inv.paidAmount, inv.dueDate)
                 val (bg, fg) = invoiceStatusColors(st)
 
@@ -305,13 +351,20 @@ fun ReportsScreen(state: KhedemtiUiState) {
                         }
                         Text(inv.customerNameSnapshot, style = MaterialTheme.typography.bodySmall, color = KhedemtiColors.TextSecondary)
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("${s.total}: ${Formatters.money(inv.grandTotal, currency)}", style = MaterialTheme.typography.labelSmall)
-                            Text("${s.cost}: ${Formatters.money(jobCost, currency)}", style = MaterialTheme.typography.labelSmall, color = KhedemtiColors.Amber)
+                            Text("${s.total}: ${Formatters.money(breakdown.invoiceGrandTotal, currency)}", style = MaterialTheme.typography.labelSmall)
+                            Text("${s.cost}: ${Formatters.money(breakdown.totalCost, currency)}", style = MaterialTheme.typography.labelSmall, color = KhedemtiColors.Amber)
                             Text(
-                                "${s.profit}: ${Formatters.money(jobBenefit, currency)}",
+                                "${s.profit}: ${Formatters.money(breakdown.netBenefit, currency)}",
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold,
-                                color = if (jobBenefit >= 0) KhedemtiColors.Emerald else KhedemtiColors.Crimson
+                                color = if (breakdown.netBenefit >= 0) KhedemtiColors.Emerald else KhedemtiColors.Crimson
+                            )
+                        }
+                        if (breakdown.allocatedAmortization > 0.0) {
+                            Text(
+                                "${s.allocatedAmortization}: ${Formatters.money(breakdown.allocatedAmortization, currency)} • ${s.margin}: ${Formatters.percent(breakdown.marginPercent)}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = KhedemtiColors.Indigo
                             )
                         }
                     }

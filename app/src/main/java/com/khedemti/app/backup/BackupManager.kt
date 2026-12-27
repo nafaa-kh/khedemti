@@ -141,6 +141,7 @@ object BackupManager {
     suspend fun exportDatabaseToJson(db: KhedemtiDatabase): String {
         val payload = KhedemtiBackupPayload(
             company = db.companyProfileDao().getProfile() ?: CompanyProfileEntity(),
+            categories = db.categoryDao().getAll(),
             vendors = db.vendorDao().getAll(),
             customers = db.customerDao().getAll(),
             products = db.productDao().getAll(),
@@ -150,6 +151,10 @@ object BackupManager {
             invoices = db.invoiceDao().getAllInvoices(),
             invoiceItems = db.invoiceDao().getAllInvoiceItems(),
             payments = db.paymentDao().getAll(),
+            purchaseOrders = db.purchaseOrderDao().getAllOrders(),
+            purchaseOrderItems = db.purchaseOrderDao().getAllOrderItems(),
+            deliveryNotes = db.deliveryNoteDao().getAllDeliveryNotes(),
+            deliveryNoteItems = db.deliveryNoteDao().getAllDeliveryNoteItems(),
             tasks = db.workTaskDao().getAll()
         )
         return BackupSerializer.toJson(payload)
@@ -159,24 +164,32 @@ object BackupManager {
         val payload = BackupSerializer.fromJson(json)
         db.withTransaction {
             db.paymentDao().deleteAll()
+            db.deliveryNoteDao().deleteAll()
+            db.purchaseOrderDao().deleteAll()
             db.workTaskDao().deleteAll()
+            db.productPurchaseDao().deleteAll()
             db.invoiceDao().deleteAll()
             db.devisDao().deleteAll()
-            db.productPurchaseDao().deleteAll()
             db.productDao().deleteAll()
+            db.categoryDao().deleteAll()
             db.customerDao().deleteAll()
             db.vendorDao().deleteAll()
 
             db.companyProfileDao().upsert(payload.company.copy(id = 1))
+            if (payload.categories.isNotEmpty()) db.categoryDao().insertAll(payload.categories)
             if (payload.vendors.isNotEmpty()) db.vendorDao().insertAll(payload.vendors)
             if (payload.customers.isNotEmpty()) db.customerDao().insertAll(payload.customers)
             if (payload.products.isNotEmpty()) db.productDao().insertAll(payload.products)
-            if (payload.purchases.isNotEmpty()) db.productPurchaseDao().insertAll(payload.purchases)
             if (payload.devis.isNotEmpty()) db.devisDao().insertAllDevis(payload.devis)
             if (payload.devisItems.isNotEmpty()) db.devisDao().insertItems(payload.devisItems)
             if (payload.invoices.isNotEmpty()) db.invoiceDao().insertAllInvoices(payload.invoices)
             if (payload.invoiceItems.isNotEmpty()) db.invoiceDao().insertItems(payload.invoiceItems)
+            if (payload.purchases.isNotEmpty()) db.productPurchaseDao().insertAll(payload.purchases)
             if (payload.payments.isNotEmpty()) db.paymentDao().insertAll(payload.payments)
+            if (payload.purchaseOrders.isNotEmpty()) db.purchaseOrderDao().insertAllOrders(payload.purchaseOrders)
+            if (payload.purchaseOrderItems.isNotEmpty()) db.purchaseOrderDao().insertItems(payload.purchaseOrderItems)
+            if (payload.deliveryNotes.isNotEmpty()) db.deliveryNoteDao().insertAllDeliveryNotes(payload.deliveryNotes)
+            if (payload.deliveryNoteItems.isNotEmpty()) db.deliveryNoteDao().insertItems(payload.deliveryNoteItems)
             if (payload.tasks.isNotEmpty()) db.workTaskDao().insertAll(payload.tasks)
         }
         return RestoreSummary(

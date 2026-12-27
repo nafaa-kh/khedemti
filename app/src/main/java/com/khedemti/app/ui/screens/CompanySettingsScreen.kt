@@ -39,6 +39,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.khedemti.app.data.entity.CompanyProfileEntity
@@ -52,6 +53,7 @@ import kotlinx.coroutines.launch
 fun CompanySettingsScreen(
     company: CompanyProfileEntity,
     currentLanguage: AppLanguage,
+    dbTableCounts: List<Pair<String, Int>> = emptyList(),
     onSelectLanguage: (AppLanguage) -> Unit,
     onSaveCompany: (CompanyProfileEntity) -> Unit,
     onOpenBackup: () -> Unit,
@@ -282,7 +284,7 @@ fun CompanySettingsScreen(
                 }
             }
 
-            // Data management
+            // Data management & SQLite overview
             item {
                 Card(
                     shape = RoundedCornerShape(16.dp),
@@ -293,6 +295,23 @@ fun CompanySettingsScreen(
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         Text(s.dataManagement, style = MaterialTheme.typography.titleMedium)
+                        if (dbTableCounts.isNotEmpty()) {
+                            Text(
+                                "${s.sqliteDatabaseTitle} • ${s.sqliteSchemaVersion}",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = KhedemtiColors.Navy,
+                                fontWeight = FontWeight.Bold
+                            )
+                            dbTableCounts.forEach { (tableLabel, count) ->
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text(tableLabel, style = MaterialTheme.typography.bodySmall, color = KhedemtiColors.TextSecondary)
+                                    Text("$count", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold, color = KhedemtiColors.Navy)
+                                }
+                            }
+                        }
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
                             OutlinedButton(
                                 onClick = {

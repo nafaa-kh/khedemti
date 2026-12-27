@@ -22,7 +22,10 @@ class KhedemtiApp : Application(), Configuration.Provider {
 
     override fun onCreate() {
         super.onCreate()
-        installCrashHandler()
+        val procName = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) getProcessName() else ""
+        if (!procName.endsWith(":crash")) {
+            installCrashHandler()
+        }
     }
 
     private fun installCrashHandler() {
